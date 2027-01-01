@@ -1,12 +1,12 @@
-<h1 align="center">
-  <img src="docs/images/openipc-n3.svg" width="100%" alt="OpenIPC 图传接入 DJI Goggles N3 的 Tinkerglass 模组">
-</h1>
+<p align="center">
+  <img src="docs/images/openipc-n3.svg" width="100%" alt="通过 Tinkerglass 模组，OpenIPC 相机与 N3 眼镜直接无线连接">
+</p>
+
+<h1 align="center">让 DJI Goggles N3 直接接收 OpenIPC 图传</h1>
 
 <div align="center">
 
-**在 DJI Goggles N3 的原厂「切换飞行器」里，直接选 OpenIPC。**
-
-N3 用自带天线接收 WFB-ng 图传，硬件解码 1080p HEVC。配对后，用眼镜上的五维键就能看直播、换频道、调亮度。无需外接网卡，也不用电脑转发视频。
+在原厂「切换飞行器」里选 OpenIPC，N3 就能用自带天线接收 WFB-ng 图传，硬件解码 1080p HEVC。无需外接网卡，也不用电脑转发视频。
 
 **[English](README.md)** · **[下载 v0.4.20](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.20)** · [首次出画](#首次出画) · [接收参数](#接收参数)
 

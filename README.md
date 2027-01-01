@@ -1,10 +1,10 @@
-<h1 align="center">
-  <img src="docs/images/openipc-n3.svg" width="100%" alt="OpenIPC for DJI Goggles N3 — a Tinkerglass mod">
-</h1>
+<p align="center">
+  <img src="docs/images/openipc-n3.svg" width="100%" alt="A Tinkerglass mod connecting an OpenIPC camera directly to the N3 over the air">
+</p>
+
+<h1 align="center">Watch OpenIPC live on DJI Goggles N3</h1>
 
 <div align="center">
-
-**Turn your DJI Goggles N3 into an OpenIPC video receiver.**
 
 Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its own antennas and decodes 1080p HEVC in hardware. You can watch without an external Wi-Fi adapter or a computer.
 
