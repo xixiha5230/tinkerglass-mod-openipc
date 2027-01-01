@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Reject stray files, mismatched images and release metadata before publication."""
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+PREFIX = "mods/openipc/"
+
+
+def verify(path: Path) -> None:
+    manifest = json.loads((ROOT / "mod.json").read_text())
+    assert manifest["id"] == "openipc" and manifest["schema"] == 3
+    assert manifest["platforms"] == {"zv300": "1.0.900"}
+    assert manifest["maturity"] == "alpha" and not manifest["default"]
+    assert set(manifest["data"]) == {"ground_key"}
+    slot = manifest["data"]["ground_key"]
+    assert slot["file"] == "gs.import" and slot["max_kb"] * 1024 == 64
+    config = manifest["config"]
+    assert set(config) == {"freq_group", "freq_100", "freq_149", "width"}
+    assert all(value["live"] for value in config.values())
+    assert config["width"]["options"] == ["20 MHz", "40 MHz"]
+    assert config["width"]["default"] == "20 MHz"
+    assert config["freq_149"]["default"] == "CH161 5805MHz"
+    for key, start, end in [("freq_100", 100, 144), ("freq_149", 149, 177)]:
+        assert config[key]["options"] == [f"CH{ch} {5000 + 5 * ch}MHz" for ch in range(start, end + 1, 4)]
+
+    images = {"ap.bin", "cp.bin", "l1c.bin", "boot.bin", "rx.bin"}
+    assets = images | {"tile.rgba", "LICENSE", "NOTICE"}
+    expected = {PREFIX + "assets/" + name for name in assets}
+    expected |= {PREFIX + "openipc.so", PREFIX + "bin/viewer"}
+    with ZipFile(path) as archive:
+        entries = archive.namelist()
+        assert len(entries) == len(set(entries))
+        assert set(entries) == {"release.json"} | {"files/" + name for name in expected}
+        release = json.loads(archive.read("release.json"))
+        assert release["schema"] == 1 and release["sdk"] == "1.10.0"
+        assert release["manifest"] == manifest
+        assert len(release["files"]) == len(expected)
+        assert {item["path"] for item in release["files"]} == expected
+        for item in release["files"]:
+            name = item["path"]
+            data = archive.read("files/" + name)
+            assert item["sha256"] == hashlib.sha256(data).hexdigest(), name
+            assert item["size"] == len(data)
+            assert item["mode"] == ("0755" if name.endswith("/bin/viewer") else "0644")
+            if Path(name).name in images:
+                assert data == (ROOT / "build/radio" / Path(name).name).read_bytes()
+            elif name.endswith("tile.rgba"):
+                assert data == (ROOT / "assets/tile.rgba").read_bytes()
+                assert len(data) == 96012 and data.startswith(b"NC01")
+            elif name.endswith("LICENSE"):
+                assert data == (ROOT / "LICENSE").read_bytes()
+            elif name.endswith("NOTICE"):
+                assert data.startswith((ROOT / "NOTICE").read_bytes())
+            else:
+                assert data.startswith(b"\x7fELF")
+                for token in (b"/Users/", b"/home/", b"/private/tmp/", b"--pipe\0", b"--bench\0"):
+                    assert token not in data, (name, token)
+    print(f"Verified OpenIPC {manifest['version']} for zv300, {len(expected)} device files")
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Tests require Python assertions")
+    verify(Path(sys.argv[1]))

@@ -1,0 +1,197 @@
+{
+  "$schema": "https://tinkerglass.org/contract/mod.schema.json",
+  "schema": 3,
+  "id": "openipc",
+  "name": "OpenIPC",
+  "version": "0.4.20",
+  "summary": "N3 Select Aircraft entry, WFB receiver and hardware HEVC viewer for OpenIPC.",
+  "description": "Select OpenIPC in the stock aircraft picker. Uses the N3 internal receiver with a user-supplied WFB ground-station key. Waits across signal loss and returns the radio to DJI on confirmation. For stationary bench use only.",
+  "platforms": {
+    "zv300": "1.0.900"
+  },
+  "sdk": "^1.10.0",
+  "license": "AGPL-3.0-or-later",
+  "maturity": "alpha",
+  "default": false,
+  "requires": {
+    "core.menu": "^1.0.0",
+    "core.display": "^1.0.0"
+  },
+  "capabilities": [
+    "Adds an OpenIPC row to Select Aircraft. Requests video only after switch confirmation.",
+    "Leaves the DJI aircraft list, its selected aircraft and pairing settings intact.",
+    "Temporarily hands the receiver to OpenOFDM in RAM. Supports 5500–5720 and 5745–5885 MHz on N3 build 29024. Defaults to 20 MHz. 40 MHz is experimental.",
+    "Processes WFB packets locally with wfb-ng and FFmpeg. Key material stays outside the release.",
+    "Reports actual VIDEO0 progress to a dedicated stock liveview model on the UI thread. Leaves DJI notifications and flight state intact.",
+    "Publishes measured HEVC bitrate and WFB fragment quality to the stock OSD while video is displayed.",
+    "Uses a stock Status list item for the selected input, waiting for video and signal recovery.",
+    "Choose the receiver frequency and channel width in the stock Transmission menu or in OpenIPC settings.",
+    "Routes manual Quick Bar recording to the stock panel recorder only with valid video and a writable microSD."
+  ],
+  "assets": [
+    "assets/tile.rgba",
+    "assets/NOTICE",
+    "assets/LICENSE",
+    "assets/ap.bin",
+    "assets/cp.bin",
+    "assets/l1c.bin",
+    "assets/boot.bin",
+    "assets/rx.bin"
+  ],
+  "menu": [
+    {
+      "label": "OpenIPC video",
+      "run": "viewer",
+      "kind": "hidden"
+    }
+  ],
+  "build": {
+    "preload": {
+      "cflags": [
+        "-Oz",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-Wl,--gc-sections",
+        "-Wl,--pack-dyn-relocs=android",
+        "-Wl,--icf=safe"
+      ],
+      "src": [
+        "preload/openipc.c",
+        "preload/tile.c",
+        "preload/launch.c",
+        "preload/return.c",
+        "preload/awake.c",
+        "preload/connection_ui.c",
+        "preload/video_model.c",
+        "preload/playback.c",
+        "preload/transmission.c",
+        "preload/rx_settings.c",
+        "build/deps/tinkerglass/device/runtime/common/tgc.c",
+        "preload/recorder.c"
+      ],
+      "include": [
+        "include"
+      ]
+    },
+    "bins": {
+      "viewer": {
+        "src": [
+          "viewer/viewer.c",
+          "viewer/hevc.c",
+          "viewer/tg_view.c",
+          "viewer/n3_live_au.c",
+          "build/deps/omx/device/pc-display/pc_omx.c",
+          "viewer/codec_callbacks.c"
+        ],
+        "libs": [
+          "dl",
+          "openipc_radio",
+          "n3_wfb_bridge",
+          "sodium",
+          "avformat",
+          "avcodec",
+          "avutil",
+          "z",
+          "c++_static",
+          "c++abi",
+          "m",
+          "log"
+        ],
+        "cflags": [
+          "-L./build/lib",
+          "-Wl,--exclude-libs,ALL",
+          "-Wno-cpp",
+          "-ffunction-sections",
+          "-fdata-sections",
+          "-fvisibility=hidden",
+          "-Wl,--export-dynamic",
+          "-Wl,--gc-sections",
+          "-Wl,--pack-dyn-relocs=android",
+          "-Wl,--icf=safe"
+        ],
+        "include": [
+          "include",
+          "build/deps/omx/device/pc-display",
+          "build/deps/omx/device/pc-display/include"
+        ]
+      }
+    }
+  },
+  "data": {
+    "ground_key": {
+      "label": "接收密钥 gs.key（64 字节，已配对可跳过）",
+      "accept": ".key",
+      "file": "gs.import",
+      "max_kb": 0.0625,
+      "help": "仅在首次配对或更换发射端时导入对应的地面端 gs.key。下次启动接收时生效。"
+    }
+  },
+  "config": {
+    "freq_group": {
+      "type": "enum",
+      "label": "频段",
+      "default": "5745-5885 MHz",
+      "options": [
+        "5500-5720 MHz",
+        "5745-5885 MHz"
+      ],
+      "live": true
+    },
+    "freq_100": {
+      "type": "enum",
+      "label": "接收频率",
+      "default": "CH100 5500MHz",
+      "options": [
+        "CH100 5500MHz",
+        "CH104 5520MHz",
+        "CH108 5540MHz",
+        "CH112 5560MHz",
+        "CH116 5580MHz",
+        "CH120 5600MHz",
+        "CH124 5620MHz",
+        "CH128 5640MHz",
+        "CH132 5660MHz",
+        "CH136 5680MHz",
+        "CH140 5700MHz",
+        "CH144 5720MHz"
+      ],
+      "when": {
+        "freq_group": "5500-5720 MHz"
+      },
+      "live": true
+    },
+    "freq_149": {
+      "type": "enum",
+      "label": "接收频率",
+      "default": "CH161 5805MHz",
+      "options": [
+        "CH149 5745MHz",
+        "CH153 5765MHz",
+        "CH157 5785MHz",
+        "CH161 5805MHz",
+        "CH165 5825MHz",
+        "CH169 5845MHz",
+        "CH173 5865MHz",
+        "CH177 5885MHz"
+      ],
+      "when": {
+        "freq_group": "5745-5885 MHz"
+      },
+      "live": true
+    },
+    "width": {
+      "type": "enum",
+      "label": "信道带宽",
+      "default": "20 MHz",
+      "options": [
+        "20 MHz",
+        "40 MHz"
+      ],
+      "live": true
+    }
+  },
+  "links": {
+    "source": "https://github.com/xixiha5230/tinkerglass-mod-openipc",
+    "issues": "https://github.com/xixiha5230/tinkerglass-mod-openipc/issues"
+  }
+}

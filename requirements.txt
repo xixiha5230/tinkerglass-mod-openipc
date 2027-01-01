@@ -1,0 +1,2 @@
+# Fixed-point tables and self-test vectors for both CEVA profiles.
+numpy==2.5.3

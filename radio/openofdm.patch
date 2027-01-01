@@ -1,0 +1,88 @@
+--- a/fw/ant4/hook/ap_ofdm.c
++++ b/fw/ant4/hook/ap_ofdm.c
+@@ -2017,6 +2017,8 @@
+     return 0;
+ }
+ 
++#include "ap_rx.h"
++
+ static void handle_usb_cmd(const struct s2_usb_cmd *c)
+ {
+     struct s2_usb_rsp rsp;
+@@ -2036,6 +2038,7 @@
+     }
+ 
+     switch (c->op) {
++    case OI_STREAM: oi_stream(c, &rsp); return;
+     case S2_USB_OP_PING: {
+         volatile struct s2_cp_mailbox *mb = cp_mbox();
+         rsp.v0 = S2_REG32(CM7_SCB_CPUID);
+--- a/fw/ant4u/hook/l1c_ofdm.c
++++ b/fw/ant4u/hook/l1c_ofdm.c
+@@ -8,13 +8,14 @@
+ #include "l1c/rfic.h"
+ #include "l1c/rxdfe.h"
+ #include "l1c/rfic.c"
++static uint32_t oi_split;
+ #include "l1c/rxdfe.c"
+ 
+ #define BAND4_LO_MIN_KHZ 5470000u
+ #define BAND4_LO_MAX_KHZ 5970000u
+ #define BAND4_RX_MASK 0x0fu
+ #define ADC_CLOCK_HZ 247000000u
+-#define RXDFE_RESAMPLER_STEP     0x2497b425u /* 27 MSPS from the 247 MHz, /8 path */
++#define RXDFE_RESAMPLER_STEP     0x20295555u /* 30.72 MSPS from the 247 MHz, /8 path */
+ #define RXDFE_RESAMPLER_STEP_17M 0x3a1e1e1eu /* 17 MSPS from the 247 MHz, /8 path */
+ #define PLL_FRAC_ONE (1u << 21)
+ #define PLL_INT_MAX 0x3ffu
+@@ -98,7 +99,10 @@
+ #else
+     tune->nco_step = nco_step(((int32_t)lo_khz - (int32_t)center_khz) * 1000);
+ #endif
+-    tune->resampler_step = narrow ? RXDFE_RESAMPLER_STEP_17M : RXDFE_RESAMPLER_STEP;
++    /* HT40 captures two adjacent 20 MHz halves around the tuned center. */
++    oi_split = narrow;
++    if (oi_split) tune->nco_step = nco_step(10000000);
++    tune->resampler_step = RXDFE_RESAMPLER_STEP;
+     tune->lpf_cap = cap;
+     tune->pll_words[0] = 0x0700u | (divider & 0xffu);
+     tune->pll_words[1] = 0x0600u | ((divider >> 8) & 3u) | (((frac >> 16) & 0x3fu) << 2);
+--- a/fw/ant4u/hook/l1c/rxdfe.c
++++ b/fw/ant4u/hook/l1c/rxdfe.c
+@@ -82,7 +82,7 @@
+     for (unsigned i = 0u; i < DESC_WORDS; i++) {
+         d[i] = k_desc_template[i];
+     }
+-    d[29] = nco_step;
++    d[29] = lane == 3 && oi_split ? 0u - nco_step : nco_step;
+     d[32] = resamp_step;
+     uint32_t tag = lane_dump_tag(lane, g_active_mask);
+     d[39] = tag | ((g_seq[lane] & 0xffu) << 8);
+--- a/view/s2_radio.c
++++ b/view/s2_radio.c
+@@ -242,6 +242,7 @@
+     *out_len = sz;
+     return buf;
+ }
++#include "rx_images.h"
+ 
+ int s2_radio_probe(void) {
+     char path[64];
+@@ -369,7 +370,7 @@
+     /* Upload clean-room dsp_boot.bin -> 0x73340000 and dsp_rpc.bin -> 0x73350000. */
+     size_t boot_sz = 0u, rpc_sz = 0u;
+     uint8_t *boot_buf = read_file_all(dsp_boot_path, 4096u, &boot_sz);
+-    uint8_t *rpc_buf  = boot_buf ? read_file_all(dsp_rpc_path, 0x40000u, &rpc_sz) : NULL;
++    uint8_t *rpc_buf  = boot_buf ? rx_read_image(dsp_rpc_path, &rpc_sz) : NULL;
+     if (!boot_buf || !rpc_buf) {
+         fprintf(stderr, "s2_radio: cannot read DSP assets (%s, %s)\n", dsp_boot_path, dsp_rpc_path);
+         free(boot_buf); free(rpc_buf);
+@@ -782,7 +783,7 @@
+         /* Only calibrate pre-ADC analog RFIC DCOC when RXDFE d[29] == 0 (e4f47d2 DC-hole mode). */
+         if (g_s2_ucal && tuned_nco_step == 0u) s2_ucal_after(ant_mask);
+         fprintf(stderr, "s2_radio: AMT Lite tuned %d MHz (lo=%u kHz, nco_step=0x%08x, %s MS/s, %d-ant mask=0x%x, gain=%d dB, nco=%d)\n",
+-                freq_mhz, tuned_lo_khz, tuned_nco_step, band_narrow ? "17.0" : "27.0", n_ants, ant_mask, gain_db, use_nco);
++                freq_mhz, tuned_lo_khz, tuned_nco_step, "30.72", n_ants, ant_mask, gain_db, use_nco);
+         return 0;
+     }
+ 
