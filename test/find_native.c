@@ -144,5 +144,24 @@ int main(void)
     visible = true;
     frames(5);
     assert(starts == 5 && ends == 6); /* short reconnect preserves clip */
+    /* A second dropout must discard the partial qualification period.
+     * With the same viewer, require two fresh seconds before starting
+     * exactly once, then drain before the stock player takes over. */
+    visible = false;
+    now += VIDEO_GAP_MS;
+    openipc_find_step(scan, false);
+    now += 33000;
+    visible = true;
+    frames(8);
+    assert(starts == 5 && ends == 6);
+    frames(1);
+    assert(starts == 6 && openipc_find_owned());
+    frames(50);
+    assert(starts == 6 && ends == 6);
+    playback = true;
+    openipc_find_step(scan, false);
+    assert(!openipc_find_owned() && ends == 7 && state == REC_IDLE);
+    frames(12);
+    assert(starts == 6 && ends == 7);
     return 0;
 }

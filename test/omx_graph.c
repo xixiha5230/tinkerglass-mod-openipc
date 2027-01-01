@@ -15,7 +15,7 @@ static struct component nodes[COMPONENTS];
 static struct omx_graph graph;
 static OMX_CALLBACKTYPE *callbacks;
 static unsigned opened, live, pending, tunnels, spare;
-static bool missing_sender, occupied, fail_close, fail_execute;
+static bool missing_sender, occupied, fail_close, fail_execute, late_port_error;
 
 static int id(OMX_HANDLETYPE h)
 {
@@ -104,6 +104,10 @@ static OMX_ERRORTYPE free_buffer(OMX_HANDLETYPE h, OMX_U32 port, OMX_BUFFERHEADE
     assert(port == (unsigned)(i == DISPLAY) && nodes[i].allocated);
     assert(b >= nodes[i].buffers && b < nodes[i].buffers + MAX_SLOTS);
     --nodes[i].allocated;
+    if (late_port_error && i == DECODER && !nodes[i].allocated) {
+        assert(graph.releasing);
+        callbacks->EventHandler(h, &graph, OMX_EventError, OMX_ErrorPortUnpopulated, port, NULL);
+    }
     return OMX_ErrorNone;
 }
 
@@ -149,7 +153,7 @@ static void reset(void)
 {
     assert(!pending && !live);
     opened = tunnels = spare = 0;
-    missing_sender = occupied = fail_close = fail_execute = false;
+    missing_sender = occupied = fail_close = fail_execute = late_port_error = false;
     graph = (struct omx_graph){
         .guard = guard, .context = nodes,
         .api = {.GetHandle = acquire, .FreeHandle = release, .SendCommand = command,
@@ -168,6 +172,15 @@ int main(void)
     callbacks->EmptyBufferDone(&nodes[DECODER], &graph, b);
     assert(graph.returned == 1 && !graph.error);
     assert(omx_graph_close(&graph) && !live);
+
+    /* A late port error is observable even if every release succeeds.
+     * No component may remain attached when the stock player takes over. */
+    reset();
+    late_port_error = true;
+    assert(omx_graph_open(&graph) && graph.clean && !graph.error);
+    assert(omx_graph_close(&graph) && !live && !graph.blocked);
+    assert(graph.error == (unsigned)OMX_ErrorPortUnpopulated && graph.error_at == DECODER + 1);
+    for (unsigned i = 0; i < COMPONENTS; ++i) assert(!graph.node[i] && !nodes[i].allocated);
 
     reset();
     missing_sender = true;

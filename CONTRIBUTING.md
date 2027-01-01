@@ -41,6 +41,27 @@ The SDK checkout is pinned to [225afd6](https://github.com/tinkerglass-org/tinke
 
 Keep test data synthetic. Never commit pairing files, device reports, recordings, runtime logs, host application bundles or generated firmware. Describe the tested firmware and distinguish a planner preview from physical hardware results.
 
+## Measure a stationary N3 session
+
+Use a cooled bench setup with the aircraft off. Back up any Find My Drone clip you need. The stock recorder can replace it after two seconds of reception. Start OpenIPC normally and select an N3 that already has an authorized ADB connection. The host sampler reads counters and exit summaries. It never sends keys, retunes the receiver or copies video.
+
+```sh
+mkdir -p build/bench
+python3 scripts/bench.py capture --serial "$ANDROID_SERIAL" --interval 2 --seconds 1920 build/bench/run.ndjson
+python3 scripts/bench.py summary --max-step 3 build/bench/run.ndjson
+```
+
+Set `ANDROID_SERIAL` to the N3 serial shown by `adb devices -l`. Each capture requires a new output file. The command pins the selected transport for the entire run. On N3, the sampler takes the viewer's display diagnostic lock before reading the driver. Avoid running a second reader of `/proc/display` at the same time.
+
+To check for interference from display diagnostics, run a separate control with `--state-only --interval 5`. This reads the viewer state and media service status only. Its summary reports observed session counts and availability. It cannot verify frame progress or catch every interruption between polls.
+
+For a 30-minute run, leave the selection untouched for the first 1,800 seconds. Then exit OpenIPC normally while capture is still running to collect final counters. Use a separate run with `--interval 0.5` and `--max-step 1` for loss and playback tests. Record the transmitter power events separately. Never infer transmitter boot time or glass-to-glass latency from these samples.
+
+- `windows` contains continuous live VIDEO0 observations for one menu, viewer, request and channel. Frame progress is a driver counter. Drop and repeat are independent counter deltas. A stalled interval means two adjacent samples had equal frame counts.
+- `breaks` marks gaps between measured windows. `not_ready_samples` counts explicit waiting states of the preceding viewer. `between_live_s` measures the separation of the live samples on either side. A menu handoff, an invalid read or a counter reset can also split a window.
+- `other_display` describes a different VIDEO0 owner after the viewer is disabled. Confirm the player in the UI. Intentional pauses count toward internal holds. A final frame held at the end is excluded.
+- `reports` includes changed summaries for identified viewers. These can cover time before the first sample. The initial summaries, unrelated workers and ambiguous PID reuse are excluded. A recorder's displayed duration alone cannot establish the age of every frame.
+
 ## Verify a release
 
 From the directory containing both downloaded files, replace the tag below with the version you are checking.

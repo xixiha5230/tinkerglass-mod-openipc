@@ -5,6 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+"${PYTHON:-python3}" test/bench.py
+echo 'ok  bench'
 flags=(-std=c11 -Wall -Wextra -Werror -pthread -Itest/fake -Iinclude -Ipreload -Iviewer -Iradio -Iradio/phy)
 for source in test/*.c; do
     name=${source##*/}

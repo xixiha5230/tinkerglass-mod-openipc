@@ -66,4 +66,23 @@ int main()
     assert(pictures == 9);
     keyframe();
     assert(pictures == 10);
+
+    // Emulate a powered-off camera returning mid-GOP. Discard the
+    // unfinished picture even if the sender reuses its previous SSRC.
+    const auto complete = last;
+    for (unsigned i = 0; i < 100; ++i) {
+        const unsigned before = pictures;
+        send(gop[0], false);
+        send(gop[1], false);
+        if (i % 4 >= 2) ++source;
+        sequence = i % 2 ? 40000 : 0;
+        timestamp = 0;
+        send(gop[4], true);
+        assert(pictures == before);
+        keyframe();
+        assert(pictures == before + 1 && last == complete);
+        send(gop[5], true);
+        assert(pictures == before + 2);
+    }
+    assert(video.stats().access_units == pictures);
 }

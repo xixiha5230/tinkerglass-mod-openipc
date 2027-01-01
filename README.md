@@ -123,13 +123,17 @@ The bitrate comes from HEVC data sent to the decoder. The quality bars reflect m
 
 After signal loss, open **Settings → Safety → Find My Drone**. If the item is gray, wait for the goggles to finish saving the clip and the text to brighten before pressing OK. The goggles determine the duration, usually around 30 seconds. Exit playback to resume reception on the same channel.
 
+After a brief reconnection, the player may show a duration longer than the latest recording interval. Watch through the end to check the last images received.
+
 </details>
 
 ## What has been tested
 
-Earlier N3 builds received live video on the internal receiver while the stock interface stayed active. On 0.4.14, video continued while brightness was changed and restored. On 0.4.18, matching both ends at 20 → 40 → 20 MHz brought the picture back after each change. Those short runs showed dropped frames.
+**Find My Drone opened in all seven attempts from OpenIPC on N3 with the published v0.4.22 package.** We used firmware **01.00.0900**, channel 161 at 20 MHz. With the transmitter still off and the receive channel unchanged, a 27-second clip played to the end. On a second power cut of about ten seconds, live video and background recording resumed automatically after power returned.
 
-We bench-tested pre-release builds of **v0.4.22** on N3 firmware **01.00.0900**. After a reboot, we simulated signal loss by changing the receive channel. Find My Drone played a 28-second clip to the end. After reception resumed, it played a new 20-second clip. Pause, resume, early exit and switching back to DJI also worked. We did not test transmitter power loss or flight.
+After two 30-minute runs, we switched back to DJI O4 Air Unit and played a 28-second clip to the end through the stock menu. See the [stationary bench results](docs/bench-v0.4.22.md). We did not test flight.
+
+Earlier N3 builds received live video on the internal receiver while the stock interface stayed active. On 0.4.14, video continued while brightness was changed and restored. On 0.4.18, matching both ends at 20 → 40 → 20 MHz brought the picture back after each change. Those short runs showed dropped frames.
 
 **[Report a bench result](https://github.com/xixiha5230/tinkerglass-mod-openipc/issues/new)** with your firmware, mod version, transmitter profile, steps and what appeared in Status. Keep pairing files, recordings and full device reports private.
 

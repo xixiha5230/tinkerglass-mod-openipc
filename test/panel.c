@@ -27,7 +27,7 @@ static enum panel_card physical_card(void)
 
 static int object, widget, camera, starts, stops, delegated, panel_state;
 static int current_id = NORMAL_RECORD, current_state = REC_IDLE, bg_state = REC_IDLE;
-static int input = PANEL_STREAM;
+static int input = PANEL_STREAM, expected_input = PANEL_STREAM;
 static int read_error, storage_calls;
 static struct media_volumes disks = {
     .selected = 0,
@@ -64,7 +64,7 @@ static bool route_source(void *p, int stream_type, bool save)
 static int start(void *o)
 {
     assert(o == handle && current_id == 0 && current_state == REC_IDLE && detached && inserted &&
-           input == PANEL_STREAM && volume_state == CARD_READY && !busy && !read_error && disks.selected == 0);
+           input == expected_input && volume_state == CARD_READY && !busy && !read_error && disks.selected == 0);
     ++starts;
     current_state = REC_STARTING;
     return 0;
@@ -277,5 +277,35 @@ int main(void)
     assert(!openipc_record_idle());
     openipc_record_end();
     assert(starts == 2 && stops == 2 && bg_state == REC_RUNNING);
+
+    /* With a qualified clean source the two native recorders share it.
+     * Neither a USB handoff nor a normal stop may change ID 1's input. */
+    bg_state = REC_IDLE;
+    step();
+    openipc_record_route(102, true);
+    expected_input = WIRELESS_STREAM;
+    assert(input == expected_input && changes == 3);
+    bg_state = REC_RUNNING;
+    step();
+    tap(false);
+    step();
+    assert(starts == 3 && current_state == REC_STARTING);
+    current_state = REC_RUNNING;
+    step();
+    assert(quick_action() == REC_ACTIVE);
+    detached = false;
+    now += 3001;
+    step();
+    assert(stops == 3 && current_state == REC_STOPPING);
+    current_state = REC_IDLE;
+    step();
+    tap(false);
+    step();
+    assert(quick_action() == REC_UNAVAILABLE && starts == 3 && delegated == 1);
+    openipc_record_route(0, false);
+    assert(changes == 3 && input == WIRELESS_STREAM && bg_state == REC_RUNNING);
+    bg_state = REC_IDLE;
+    openipc_record_route(0, false);
+    assert(changes == 4 && input == PANEL_STREAM);
     return 0;
 }
