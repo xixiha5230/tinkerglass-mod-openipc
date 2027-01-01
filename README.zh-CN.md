@@ -1,38 +1,127 @@
-# Tinkerglass 的 OpenIPC 模块
+<h1 align="center">
+  <img src="docs/images/openipc-n3.svg" width="100%" alt="OpenIPC 图传接入 DJI Goggles N3 的 Tinkerglass 模组">
+</h1>
 
-[English](README.md) · [下载发行包](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/latest) · [架构说明](docs/architecture.md) · [构建与维护](CONTRIBUTING.md)
+<div align="center">
 
-在 DJI Goggles N3 的原厂「状态 → 切换飞行器」列表中增加 **OpenIPC**。眼镜通过内置射频接收 WFB 视频，用硬件解码 HEVC。安装和导入密钥完成后，可以脱离电脑切换图传、调整频率和带宽。
+**在 DJI Goggles N3 的原厂「切换飞行器」里，直接选 OpenIPC。**
 
-> **Alpha，仅供静止台架验证，禁止用于飞行。** 切换到 OpenIPC 后，DJI 链路会暂时失去射频资源。请断开飞行器，保持供电和散热，不要同时运行其他接管射频的模块。若切回 DJI 失败，可能需要关机再开机。
+N3 用自带天线接收 WFB-ng 图传，硬件解码 1080p HEVC。配对后，用眼镜上的五维键就能看直播、换频道、调亮度。无需外接网卡，也不用电脑转发视频。
 
-| 项目 | 支持范围 |
+**[English](README.md)** · **[下载 v0.4.20](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.20)** · [首次出画](#首次出画) · [接收参数](#接收参数)
+
+</div>
+
+> [!WARNING]
+> **Alpha 版仅供静止台架测试，禁止用于飞行。** OpenIPC 会临时占用 DJI 射频。请断开飞行器，保持供电与散热，停用其他占用射频的模组。若切回 DJI 失败，可能需要关机再开机。
+
+## 戴上眼镜，能看到什么？
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/images/select-aircraft.png" width="100%" alt="N3 原厂机型列表中，OpenIPC 位于 DJI O4 Air Unit Pro 下方">
+      <br><strong>1 · 选择 OpenIPC</strong><br>
+      在「状态 → 切换飞行器」选择 <b>OpenIPC</b>。按下确认才会切换。
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/images/change-channel.png" width="100%" alt="眼镜正在连接 OpenIPC，飞手菜单里的信道列表已打开">
+      <br><strong>2 · 调整接收参数</strong><br>
+      即使还在等信号，也能在「图传 → 飞手」调整主信道和带宽。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/images/live-status.png" width="100%" alt="直播画面上叠加原厂状态页，显示正在接收视频、CH161、5805 MHz、HT20">
+      <br><strong>3 · 确认出画</strong><br>
+      视频送到屏幕后，「状态」才会显示绿色对勾。断流后仍保持选中 OpenIPC。
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/images/quick-settings.png" width="100%" alt="OpenIPC 直播画面上方展开原厂快捷栏，选中屏幕亮度">
+      <br><strong>4 · 原厂快捷栏</strong><br>
+      直播时向后拨<a href="https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_N3_User_Manual_en.pdf#page=15">五维键</a>，就能调整屏幕亮度或打开眼镜除雾。
+    </td>
+  </tr>
+</table>
+
+*截图来自 N3 台架。图 1 为 0.2.0，图 2 为 0.4.11，图 3、4 为 0.4.14。画面顶部的红字是相机叠加的串口提示。新版已将「OpenIPC 信道」拆成「OpenIPC 频率」和「OpenIPC 带宽」。*
+
+## 首次出画
+
+- **眼镜**仅支持 DJI Goggles N3（`zv300`），固件 **`01.00.0900`**，内部版本 `29024`。
+- **客户端**请选用明确列出 **Goggles N3** 的 [Tinkerglass](https://github.com/tinkerglass-org/tinkerglass) 版本。只列出 Goggles 3 的客户端无法安装本模组。
+- **发射端**需要符合[下方参数](#接收参数)的 OpenIPC 设备，以及对应的 **64 字节地面端密钥 `gs.key`**。安装包不附带密钥。
+
+### 安装与配对
+
+1. **下载模组。** 获取 [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.20/tinkerglass-mod-zv300.zip) 和 [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.20/SHA256SUMS)，[核对校验值与构建来源](CONTRIBUTING.md#verify-a-release)。保留 ZIP 原样，无需解压。
+
+2. **用 Tinkerglass 安装。** 通过 USB 连接 N3，进入 **Mods → Add or remove mods → Add Mod from ZIP file**。若看不到 ZIP 入口，在 **More → Developer mode** 勾选 **Show and install untrusted mods**，仅对本次会话生效。选中 ZIP，点 **Review** 核对变更，保留其他需要的模组，再点 **Install**，等待显示 **Mods are running**。
+
+3. **导入接收密钥。** 在尚未启动接收时，打开 **Mods → OpenIPC → 接收密钥**，选择 `gs.key`。已经配对过同一发射端可以跳过。**Saved** 表示文件已上传，配对是否成功以出画为准。
+
+4. **戴上眼镜。** 按下五维键，在「状态 → 切换飞行器」里确认 **OpenIPC**。首次默认 **CH161（5805 MHz）、20 MHz**。若与发射端不同，在「图传 → 飞手」调整，确认后自动重新接收，无需再选机型。WFB 会话验证成功、收到完整视频关键帧后就会出画。
+
+**切回 DJI** 时，在「状态 → 切换飞行器」里选择原来的 DJI 机型并确认。原有配对设置会保留。
+
+<details>
+<summary><strong>升级、开机加载与卸载</strong></summary>
+
+- **升级**时保持 OpenIPC 勾选，添加新版 ZIP。在 **Review** 核对版本和其他模组的去留后再安装。
+- **开机加载**由 Tinkerglass 管理。如果客户端显示 **Mods are stopped**，点 **Start mods**。OpenIPC 不会自行更改 **Start at power-on**。
+- **只卸载 OpenIPC** 时，在 **Add or remove mods** 取消勾选 OpenIPC，核对后应用。**More → Uninstall** 会卸载整个框架。
+
+</details>
+
+## 接收参数
+
+第一次建议用 **20 MHz**，两路天线可以同时接收同一个频道。眼镜里的「OpenIPC 频率」和「OpenIPC 带宽」只调整接收端，发射端需要单独设置。
+
+| 项目 | 台架配置 |
 | --- | --- |
-| 眼镜 | DJI Goggles N3，`zv300`，固件 `01.00.0900`，内部版本 `29024` |
-| Tinkerglass | Schema 3，SDK 1.10.0，依赖 `core.menu` 和 `core.display` 1.x |
-| 射频 | ANT2 + ANT3，默认 20 MHz，40 MHz 为实验支持 |
-| 图传 | MCS1，长 GI，STBC 1，LDPC 1，HEVC Main 8 位，1080p60 |
-| WFB | Link ID `7669206`，无线端口 `0`，RTP 载荷类型 `97`，匹配发射端的 64 字节 `gs.key` |
+| 主信道 | CH100–144（5500–5720 MHz）或 CH149–177（5745–5885 MHz），组内步长为 4 |
+| 带宽 | 默认 **20 MHz**，ANT2 + ANT3 双路分集。**40 MHz** 为实验支持 |
+| 射频 | MCS1，长保护间隔（Long GI），STBC 1，LDPC 1 |
+| WFB-ng | Link ID `7669206`，无线端口 `0`，匹配的 `gs.key` |
+| 视频 | H.265 / HEVC Main，8 位，1920 × 1080，60 fps，RTP 载荷类型 `97` |
 
-## 安装、升级与卸载
+**发射端显示 CH161、HT40−，眼镜怎么选？** 选择 **CH161（5805 MHz）** 和 **40 MHz**。眼镜会自动配上相邻的 CH157。合并后的中心频率是 5795 MHz，菜单里按主信道选即可。
 
-1. 从[发行页面](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/latest)下载 **`tinkerglass-mod-zv300.zip`**，保持 ZIP 完整。安装前可以[核对校验值与构建来源](CONTRIBUTING.md#verify-a-release)。
-2. 用 Tinkerglass 客户端连接 N3。若本地 ZIP 入口不可用，在 **More → Developer mode** 勾选 **Show and install untrusted mods**。这一设置仅对当前会话生效。
-3. 进入 **Mods → Add or remove mods → Add Mod from ZIP file**，选中 ZIP。点击 **Review** 检查变更，保留其他要继续使用的模块。升级时应看到 OpenIPC 的更新项。点击 **Install**，等待客户端确认模块正常运行。
-4. 首次配对或更换发射端时，在接收未启动的情况下进入 **Mods → OpenIPC → 接收密钥**，导入对应的地面端 `gs.key`。已有配对可以跳过。显示 **Saved** 只代表上传完成，配对成功以实际出画为准。
+## 常见问题
 
-安装、升级和卸载都在 Tinkerglass 内完成。卸载时取消勾选 OpenIPC，核对变更后应用即可。无需额外安装器或电脑端常驻服务。
+<details>
+<summary><strong>一直显示「连接 OpenIPC 中」，或者画面突然断了，怎么办？</strong></summary>
 
-## 在眼镜里使用
+保持选中 OpenIPC，确认发射端正在发送视频。先在「图传 → 飞手」核对主信道和带宽，再按上表检查 WFB 的 Link ID、端口和视频格式。如果换了发射端，先退出接收，再导入匹配的地面端密钥。信号恢复后，眼镜会等到下一幅能解码的完整画面。
 
-- 在「状态 → 切换飞行器」选择 **OpenIPC** 并确认。初始配置是 **CH161（5805 MHz）、20 MHz**。等待 WFB 会话和视频关键帧期间仍可使用菜单。无信号时保持选中。
-- 在「图传 → 飞手」选择发射端的**主信道**和带宽并确认，眼镜自动重新接收。可选 CH100–144 和 CH149–177，组内间隔 4。40 MHz 也选主信道，例如 CH161 对应 HT40−。眼镜不会改动发射端参数。
-- 亮度、除雾继续使用原厂快捷栏。退出时在「切换飞行器」确认 DJI 机型。
+</details>
+<details>
+<summary><strong>右下角的码率和信号格代表什么？</strong></summary>
 
-## 当前限制
+码率来自送进解码器的 HEVC 视频数据，信号格反映 WFB 分片的丢失情况。它们无法表示射频信号强度（RSSI）或遥控链路质量。当前没有飞行遥测和相机参数控制。
 
-普通录像使用原厂快捷栏，要求有效画面和可写 microSD 卡。写卡和原厂相册回看仍需真机验收。**「找飞机」暂时不会生成新的 OpenIPC 片段。** 暂无飞行遥测和相机控制功能。
+</details>
+<details>
+<summary><strong>能录像、回看或使用「找飞机」吗？</strong></summary>
 
-独立版 v0.4.20 的构建、视频处理和安装计划经过离线检查，尚未进行这版的真机验收。[反馈问题](https://github.com/xixiha5230/tinkerglass-mod-openipc/issues)时请附上版本、参数和复现步骤，避免上传密钥、录像或完整设备报告。
+原厂快捷栏的手动录像需要有效视频和可写的 microSD 卡。实际写卡与原厂相册回看仍待真机验收。**「找飞机」暂时不会生成新的 OpenIPC 片段。**
 
-维护者为 [@xixiha5230](https://github.com/xixiha5230)。许可与上游署名见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。本项目独立维护，与 DJI 无隶属关系。
+</details>
+
+## 实际验证到了哪一步？
+
+早期开发版已在 N3 上用内置射频接收 OpenIPC，原厂菜单全程运行。0.4.14 直播时调高亮度再调回，画面持续更新。0.4.18 将收发两端从 20 MHz 切到 40 MHz，再切回 20 MHz，每次匹配后都恢复了画面。短测中仍观察到掉帧。
+
+独立版 **v0.4.20** 已通过构建、视频处理和安装计划的自动检查。**这一版还没有完成真机验收**，冷启动、断流恢复与切回 DJI 都需要实测。可查看 [Tinkerglass 上游审核进度](https://github.com/tinkerglass-org/tinkerglass-mods/issues/82)。
+
+欢迎[反馈台架结果](https://github.com/xixiha5230/tinkerglass-mod-openipc/issues/new)。请写明固件、模组版本、发射参数、操作步骤和「状态」页提示。请勿上传密钥、录像或完整设备报告。
+
+## 视频怎么进到眼镜里？
+
+CEVA DSP 直接读取 N3 的射频采样。M7 通过内部 USB 把解调结果送到 A55 纠错。[wfb-ng](https://github.com/svpcom/wfb-ng) 和 [FFmpeg](https://ffmpeg.org/) 还原视频流，再由 N3 硬件解码，画面显示在原厂菜单下方的视频层。
+
+[模组清单](mod.json)采用 Schema 3，适配 [Tinkerglass SDK 1.10.0](https://github.com/tinkerglass-org/tinkerglass/tree/225afd69600212cc01c75268bb93a778d896824b)，依赖 `core.menu` 和 `core.display` 1.x。
+
+[跟随一帧视频看架构](docs/architecture.md#follow-a-frame) · [构建与贡献](CONTRIBUTING.md) · [自动构建](https://github.com/xixiha5230/tinkerglass-mod-openipc/actions/workflows/build.yml)
+
+项目基于 [Tinkerglass](https://github.com/tinkerglass-org/tinkerglass)、[OpenOFDM](https://github.com/OpenOFDM/openofdm) 和 [OpenN3Display](https://github.com/nitinbngowda/OpenN3Display)，由 [@xixiha5230](https://github.com/xixiha5230) 独立维护，与 DJI 无隶属关系。[AGPL-3.0-or-later](LICENSE) · [署名与许可声明](NOTICE)
