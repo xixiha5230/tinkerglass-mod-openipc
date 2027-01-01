@@ -53,6 +53,14 @@ static int local_id(void *o) { assert(o == handle); return current_id; }
 static int state(void *o) { assert(o == handle); return current_state; }
 static int by_id(void *o, int id) { assert(o == handle && id == 1); return bg_state; }
 static int source(int *v) { *v = input; return 0; }
+static unsigned changes;
+static bool route_source(void *p, int stream_type, bool save)
+{
+    assert(p == handle && !save && current_state == REC_IDLE && bg_state == REC_IDLE);
+    input = stream_type;
+    ++changes;
+    return true;
+}
 static int start(void *o)
 {
     assert(o == handle && current_id == 0 && current_state == REC_IDLE && detached && inserted &&
@@ -80,6 +88,7 @@ static void *tg_sym_next(const char *name, void *current)
 }
 static void *tg_sym(const char *name)
 {
+    if (strstr(name, "setStreamTypeSynchronously")) return route_source;
     if (strstr(name, "getRecordStateByID")) return by_id;
     if (strstr(name, "getGogglesRecordID")) return local_id;
     if (strstr(name, "mInstance")) return &handle;
@@ -142,6 +151,29 @@ int main(void)
     assert(panel_target(handle, query) == TARGET_UNKNOWN);
     read_error = 0;
     openipc_record_prepare(NULL);
+    openipc_record_route(99, false);
+    assert(!changes); /* no confirmed clean frames */
+    bg_state = REC_RUNNING;
+    openipc_record_route(99, true);
+    assert(!changes); /* foreign clip */
+    bg_state = REC_IDLE;
+    current_state = REC_STARTING;
+    openipc_record_route(99, true);
+    assert(!changes);
+    current_state = REC_IDLE;
+    openipc_record_route(99, true);
+    assert(changes == 1 && input == WIRELESS_STREAM && openipc_record_source() == input);
+    bg_state = REC_RUNNING;
+    openipc_record_route(0, false);
+    assert(changes == 1);
+    bg_state = REC_IDLE;
+    openipc_record_route(0, false);
+    assert(changes == 2 && input == PANEL_STREAM);
+    input = WIRELESS_STREAM; /* already chosen by DJI */
+    openipc_record_route(101, true);
+    openipc_record_route(0, false);
+    assert(changes == 2 && input == WIRELESS_STREAM);
+    input = PANEL_STREAM;
     assert(openipc_record_idle());
     /* No clip from a pulse alone, or previous session's live state. */
     openipc_record_video(true);

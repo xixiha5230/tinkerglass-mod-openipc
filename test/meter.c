@@ -19,7 +19,7 @@ int main(void)
     assert(!meter_count(&w, base + 2650, 100));
     assert(!meter_count(&w, base + 3150, UINT64_MAX - 50));
     assert(!meter_count(&w, base + 3650, UINT64_MAX));
-    struct meter_sample s = {base, base + 1200, 5500, 0, base + 100};
+    struct meter_sample s = {base, base + 1200, 5500, 0, 0, base + 100};
     struct meter_sample scan = {0};
     struct picture_run run = {0};
     assert(meter_advance(&scan, base, base + 100));

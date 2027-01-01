@@ -1,15 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Feed complete HEVC access units to the stock VC8000D decoder. Its
- * output goes directly to the native renderer while VIDEO0 is free.
+/* Feed complete HEVC access units to the stock VC8000D decoder.
+ * The stock splitter feeds the display and a separate clean video
+ * output. No rendered menus or scanout buffers enter the latter.
  * The Tinkerglass UI owns its graphics plane throughout the session. */
 #include "n3_live_au.h"
-#include "pc_omx.h"
+#include "omx_graph.h"
 #include "display_guard.h"
 #include "video_link.h"
 #include "tg_view.h"
 #include "frame_clock.h"
 #include "report.h"
-extern void openipc_measure(uint64_t ms, uint64_t bytes);
+extern void openipc_measure(uint64_t ms, uint64_t bytes, bool clean);
 #include <sys/stat.h>
 #include <dlfcn.h>
 #include <inttypes.h>
@@ -22,41 +23,17 @@ extern void openipc_measure(uint64_t ms, uint64_t bytes);
 #include <time.h>
 #include <unistd.h>
 
-enum { MAX_SLOTS = 16, MAX_AU = 1024 * 1024 };
-_Static_assert(sizeof(OMX_U32) == 4 && sizeof(OMX_TICKS) == 8, "OMX IL ABI");
-
-struct slots {
-    OMX_BUFFERHEADERTYPE *buf[MAX_SLOTS];
-    unsigned count;
-    atomic_uint free;
-};
 struct client {
-    pc_omx_api_t api;
-    OMX_HANDLETYPE dec, sink;
-    atomic_uint sink_state;
+    struct omx_graph graph;
     struct tg_view view;
     struct scanout first_scan, last_scan;
     bool scanned;
-    struct slots in, sub;
-    atomic_uint error, state, eos;
-    atomic_uint_fast64_t returned;
-    uint64_t sent;
-    uint64_t sent_bytes;
-    uint64_t next_sample;
+    uint64_t sent, sent_bytes, next_sample;
     int menu, video;
-    bool releasing;
-    const char *reason;
     struct frame_clock clock;
     nir_live_t *input;
 };
 static volatile sig_atomic_t cancel;
-
-static uint64_t now_us(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
-}
 
 static bool running(const char *property)
 {
@@ -67,21 +44,21 @@ static bool running(const char *property)
 static bool unchanged(struct client *c)
 {
     if (!running("init.svc.dji_media_server")) return false;
-    if (!c->releasing && !running("init.svc.dji_sdrs_agent")) {
+    if (!c->graph.releasing && !running("init.svc.dji_sdrs_agent")) {
         /* A running stock SDR agent and a live internal OpenIPC receiver
          * are exclusive. Bind the alternative to this exact viewer. */
         extern bool openipc_radio_bound(int, bool *);
         bool handoff = false;
         if (!openipc_radio_bound(c->menu, &handoff)) {
             if (handoff) {
-                c->reason = "selection";
+                c->graph.reason = "selection";
                 cancel = 1;
             }
             return false;
         }
     }
     struct owners p;
-    bool ok = read_display_owners(&p) && permitted(p, c->menu, c->sink ? getpid() : 0);
+    bool ok = read_display_owners(&p) && permitted(p, c->menu, c->graph.node[DISPLAY] ? getpid() : 0);
     if (!ok) {
         printf("NATIVE_GUARD video=%d menu=%d self=%d\n", p.video, p.menu, getpid());
         return false;
@@ -90,6 +67,12 @@ static bool unchanged(struct client *c)
     c->menu = p.menu;
     c->video = p.video;
     return true;
+}
+
+static bool graph_guard(void *context, bool require_vacant)
+{
+    struct client *c = context;
+    return !cancel && unchanged(c) && (!require_vacant || !c->video);
 }
 
 static bool sample(struct client *c)
@@ -104,7 +87,7 @@ static bool sample(struct client *c)
     if (active) {
         uint32_t advanced = s.frames - c->last_scan.frames;
         if (c->scanned && advanced && advanced < UINT32_C(0x80000000))
-            openipc_measure(now_us() / 1000, c->sent_bytes);
+            openipc_measure(now_us() / 1000, c->sent_bytes, c->graph.clean);
         if (!c->scanned) c->first_scan = s;
         c->scanned = true;
         c->last_scan = s;
@@ -133,153 +116,11 @@ static bool hal_init(void)
            devices[1].detach && !init(devices);
 }
 
-static OMX_ERRORTYPE event(OMX_HANDLETYPE h, OMX_PTR app, OMX_EVENTTYPE type,
-                           OMX_U32 a, OMX_U32 b, OMX_PTR extra)
-{
-    struct client *c = app;
-    (void)extra;
-    if (type == OMX_EventCmdComplete && a == OMX_CommandStateSet)
-        atomic_store(h == c->dec ? &c->state : &c->sink_state, b);
-    if (type == OMX_EventError) atomic_store(&c->error, a ? a : 1);
-    if (type == OMX_EventBufferFlag && (b & OMX_BUFFERFLAG_EOS)) atomic_store(&c->eos, 1);
-    return OMX_ErrorNone;
-}
-
-static void returned(struct slots *s, OMX_BUFFERHEADERTYPE *buf, struct client *c)
-{
-    for (unsigned i = 0; i < s->count; ++i)
-        if (s->buf[i] == buf) {
-            if (atomic_fetch_or(&s->free, 1u << i) & (1u << i)) atomic_store(&c->error, 1);
-            return;
-        }
-    atomic_store(&c->error, 2);
-}
-
-static OMX_ERRORTYPE empty_done(OMX_HANDLETYPE h, OMX_PTR app, OMX_BUFFERHEADERTYPE *b)
-{
-    struct client *c = app;
-    if (h != c->dec) {
-        atomic_store(&c->error, 4);
-        return OMX_ErrorNone;
-    }
-    atomic_fetch_add(&c->returned, 1);
-    returned(&c->in, b, c);
-    return OMX_ErrorNone;
-}
-
-static OMX_ERRORTYPE fill_done(OMX_HANDLETYPE h, OMX_PTR app, OMX_BUFFERHEADERTYPE *b)
-{
-    struct client *c = app;
-    (void)h;
-    /* The tunnel owns every output buffer. A callback for a buffer we
-     * never allocated means the negotiated layout has been lost. */
-    (void)b;
-    atomic_store(&c->error, 2);
-    return OMX_ErrorNone;
-}
-
-static OMX_CALLBACKTYPE callbacks = {event, empty_done, fill_done};
-
-static bool await_state(struct client *c, OMX_HANDLETYPE h, OMX_STATETYPE target)
-{
-    atomic_uint *current = h == c->dec ? &c->state : &c->sink_state;
-    uint64_t end = now_us() + 1000000;
-    do {
-        if (atomic_load(current) == (unsigned)target) return true;
-        usleep(2000);
-    } while (now_us() < end);
-    return false;
-}
-
-static bool state(struct client *c, OMX_HANDLETYPE h, OMX_STATETYPE target)
-{
-    return !c->api.SendCommand(h, OMX_CommandStateSet, target, NULL) &&
-           await_state(c, h, target);
-}
-
-/* With tunneled buffers the decoder cannot finish its idle transition
- * until the renderer has returned its final buffer. Request both first. */
-static bool idle(struct client *c)
-{
-    bool decoder = atomic_load(&c->state) == OMX_StateExecuting;
-    bool renderer = c->sink && atomic_load(&c->sink_state) == OMX_StateExecuting;
-    bool ok = true;
-    if (decoder && c->api.SendCommand(c->dec, OMX_CommandStateSet, OMX_StateIdle, NULL)) ok = false;
-    if (renderer && c->api.SendCommand(c->sink, OMX_CommandStateSet, OMX_StateIdle, NULL)) ok = false;
-    if (renderer && !await_state(c, c->sink, OMX_StateIdle)) ok = false;
-    if (decoder && !await_state(c, c->dec, OMX_StateIdle)) ok = false;
-    return ok;
-}
-
-static bool get_port(struct client *c, OMX_HANDLETYPE h,
-                     OMX_PARAM_PORTDEFINITIONTYPE *p, unsigned port)
-{
-    memset(p, 0, sizeof *p);
-    p->nSize = sizeof *p;
-    p->nVersion.s.nVersionMajor = 1;
-    p->nPortIndex = port;
-    return !c->api.GetParameter(h, OMX_IndexParamPortDefinition, p) &&
-           p->eDir == (h == c->dec && port ? OMX_DirOutput : OMX_DirInput);
-}
-
-static bool prepare_port(struct client *c, OMX_HANDLETYPE h, unsigned port, struct slots *s)
-{
-    OMX_PARAM_PORTDEFINITIONTYPE p;
-    if (!get_port(c, h, &p, port)) return false;
-    OMX_VIDEO_PORTDEFINITIONTYPE *v = &p.format.video;
-    bool raw = h == c->sink || port;
-    bool aux = h == c->sink && port;
-    v->nFrameWidth = aux ? 640 : 1920;
-    v->nFrameHeight = aux ? 360 : 1080;
-    v->nStride = v->nFrameWidth;
-    v->nSliceHeight = v->nFrameHeight;
-    v->xFramerate = 60 << 16;
-    if (raw) {
-        v->eCompressionFormat = OMX_VIDEO_CodingUnused;
-        v->eColorFormat = OMX_COLOR_FormatYUV420SemiPlanar;
-    } else {
-        /* N3 uses the Android IL HEVC enum. The component name alone
-         * still defaults port 0 to AVC, even on the HEVC handle. */
-        v->eCompressionFormat = (OMX_VIDEO_CODINGTYPE)11;
-        v->eColorFormat = OMX_COLOR_FormatUnused;
-        p.nBufferSize = MAX_AU;
-    }
-    unsigned n = raw ? 7 : 3;
-    p.nBufferCountActual = n >= p.nBufferCountMin ? n : p.nBufferCountMin;
-    if (p.nBufferCountActual > MAX_SLOTS ||
-        c->api.SetParameter(h, OMX_IndexParamPortDefinition, &p) ||
-        !get_port(c, h, &p, port)) return false;
-    if ((!raw && (int)v->eCompressionFormat != 11) ||
-        (raw && v->eColorFormat != OMX_COLOR_FormatYUV420SemiPlanar) ||
-        v->nFrameWidth != (aux ? 640u : 1920u) || v->nFrameHeight != (aux ? 360u : 1080u) ||
-        !p.nBufferCountActual || p.nBufferCountActual > MAX_SLOTS) return false;
-    if (!s) return true; /* OMX owns both ends of the tunnel. */
-    if (!p.nBufferSize ||
-        p.nBufferSize > (raw ? 5u : 6u) * MAX_AU ||
-        (uint64_t)p.nBufferSize * p.nBufferCountActual > (raw ? 36u : 18u) * MAX_AU) return false;
-    for (unsigned i = 0; i < p.nBufferCountActual; i++) {
-        if (c->api.AllocateBuffer(h, &s->buf[i], port, NULL, p.nBufferSize) ||
-            !s->buf[i]) return false;
-        ++s->count;
-    }
-    atomic_store(&s->free, (1u << s->count) - 1);
-    return true;
-}
-
-static OMX_BUFFERHEADERTYPE *take(struct slots *s)
-{
-    unsigned bits = atomic_load(&s->free);
-    if (!bits) return NULL;
-    unsigned i = (unsigned)__builtin_ctz(bits);
-    atomic_fetch_and(&s->free, ~(1u << i));
-    return s->buf[i];
-}
-
 static bool submit(struct client *c, const uint8_t *data, unsigned size, OMX_U32 flags)
 {
     uint64_t end = now_us() + 450000;
-    while (!atomic_load(&c->error) && !cancel && now_us() < end) {
-        OMX_BUFFERHEADERTYPE *b = take(&c->in);
+    while (!atomic_load(&c->graph.error) && !cancel && now_us() < end) {
+        OMX_BUFFERHEADERTYPE *b = omx_graph_take(&c->graph);
         if (!b) { usleep(1000); continue; }
         if (!b->pBuffer || size > b->nAllocLen) return false;
         if (size) memcpy(b->pBuffer, data, size);
@@ -287,7 +128,7 @@ static bool submit(struct client *c, const uint8_t *data, unsigned size, OMX_U32
         b->nFlags = flags;
         b->nFilledLen = size;
         b->nTimeStamp = (OMX_TICKS)c->sent * 1000000 / 60;
-        return !c->api.EmptyThisBuffer(c->dec, b);
+        return !c->graph.api.EmptyThisBuffer(c->graph.node[DECODER], b);
     }
     return false;
 }
@@ -308,27 +149,27 @@ static int picture(void *context, const uint8_t *data, uint32_t size)
         if (fd == -2) {
             /* Allow temporary contention with other display readers. */
             if (!c->scanned || now_us() - c->next_sample >= 2000000u) {
-                c->reason = "diagnostic-busy";
+                c->graph.reason = "diagnostic-busy";
                 return -1;
             }
         } else {
-            if (fd < 0) { c->reason = "diagnostic-open"; return -1; }
+            if (fd < 0) { c->graph.reason = "diagnostic-open"; return -1; }
             bool ok = sample(c);
             close(fd);
             if (!ok) {
-                if (!c->reason) c->reason = "sample";
+                if (!c->graph.reason) c->graph.reason = "sample";
                 return -1;
             }
             c->next_sample = now_us() + 100000;
         }
     }
     unsigned config = nir_hevc_config_bytes(data, size);
-    if (!config || config >= size) { c->reason = "format"; return -1; }
+    if (!config || config >= size) { c->graph.reason = "format"; return -1; }
     uint64_t due = frame_due(&c->clock, now_us(), c->input->queued_after);
     struct timespec wake = {(time_t)(due / 1000000), (long)(due % 1000000) * 1000};
     while (!cancel && clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &wake, NULL) == EINTR) {}
     if (!submit(c, data, size, OMX_BUFFERFLAG_ENDOFFRAME)) {
-        c->reason = cancel ? "cancel" : "submit";
+        c->graph.reason = cancel ? "cancel" : "submit";
         return -1;
     }
     ++c->sent;
@@ -336,61 +177,23 @@ static int picture(void *context, const uint8_t *data, uint32_t size)
     return 0;
 }
 
-/* N3 latency_first_lvpipe renderer settings. Same port/lifecycle convention
- * as OpenN3Display's pc_omx, but no AVC parser, auxiliary frames or OSD. */
-static bool connect_display(struct client *c)
-{
-    if (!unchanged(c) || c->video) return false;
-    OMX_ERRORTYPE e = c->api.GetHandle(&c->sink, "OMX.dji.iv_renderer.yuv.extra_blending",
-                                        c, &callbacks);
-    if (e || !c->sink) {
-        printf("NATIVE_RENDERER open=%x\n", e);
-        return false;
-    }
-    atomic_store(&c->sink_state, OMX_StateLoaded);
-    static const char url[] =
-        "{\"config_file\":\"/etc/display_frame_rate_map.json\",\"enable_aux_liveview\":false,"
-        "\"sub_stream_h_offset\":144,\"sub_stream_v_offset\":64,\"sub_stream_width\":496,"
-        "\"sub_stream_height\":280,\"notify_sub_stream_alive_status\":true}";
-    struct { OMX_U32 size, version; char text[504]; } uri = {sizeof url + 12, 1, {0}};
-    memcpy(uri.text, url, sizeof url);
-    e = c->api.SetParameter(c->sink, OMX_IndexParamContentURI, &uri);
-    if (e) {
-        printf("NATIVE_RENDERER config=%x\n", e);
-        return false;
-    }
-    return prepare_port(c, c->sink, 0, NULL) && prepare_port(c, c->sink, 1, &c->sub) &&
-           unchanged(c) && !c->api.SetupTunnel(c->dec, 1, c->sink, 0);
-}
-
-static bool start(struct client *c)
-{
-    if (!prepare_port(c, c->dec, 0, &c->in) ||
-        !prepare_port(c, c->dec, 1, NULL)) return false;
-    if (!connect_display(c)) return false;
-    return unchanged(c) && state(c, c->dec, OMX_StateIdle) &&
-           state(c, c->sink, OMX_StateIdle) &&
-           unchanged(c) && state(c, c->dec, OMX_StateExecuting) &&
-           state(c, c->sink, OMX_StateExecuting);
-}
-
 static bool finish(struct client *c)
 {
     uint64_t end = now_us() + 120000;
-    while (now_us() < end && !cancel && !atomic_load(&c->error)) {
+    while (now_us() < end && !cancel && !atomic_load(&c->graph.error)) {
         if (!sample(c)) return false;
         usleep(5000);
     }
     if (cancel || !submit(c, NULL, 0, OMX_BUFFERFLAG_EOS)) return false;
     end = now_us() + 800000;
-    while (!cancel && !atomic_load(&c->eos) && now_us() < end && !atomic_load(&c->error)) {
+    while (!cancel && !atomic_load(&c->graph.eos) && now_us() < end && !atomic_load(&c->graph.error)) {
         if (!sample(c)) return false;
         usleep(5000);
     }
     /* EOS can precede the final output callback. */
     usleep(40000);
-    if (cancel || !c->sent || !sample(c) || atomic_load(&c->error) ||
-        !atomic_load(&c->eos) || atomic_load(&c->returned) < c->sent) return false;
+    if (cancel || !c->sent || !sample(c) || atomic_load(&c->graph.error) ||
+        !atomic_load(&c->graph.eos) || atomic_load(&c->graph.returned) < c->sent) return false;
     return c->scanned && c->video == getpid() && c->last_scan.frames != c->first_scan.frames;
 }
 
@@ -421,20 +224,22 @@ int n3_play_stream(int fd, int menu, bool (*notify)(bool))
     /* Drain WFB during setup and renderer backpressure. The bounded
      * reader can only skip ahead to a verified random access frame. */
     if (nir_live_prefetch(&input)) return 2;
-    if (!hal_init() || pc_omx_api_load(&c.api) || c.api.Init()) {
+    if (!hal_init() || pc_omx_api_load(&c.graph.api) || c.graph.api.Init()) {
         if (input.queue) nir_live_drain(&input, NULL, NULL);
         return 3;
     }
-    OMX_ERRORTYPE opened = c.api.GetHandle(&c.dec, "OMX.dji.video_decoder.hevc.vc8000d", &c, &callbacks);
-    if (opened || !c.dec) {
-        printf("NATIVE_OPEN failed=%x\n", opened);
-        if (input.queue) nir_live_drain(&input, NULL, NULL);
-        c.api.Deinit();
-        return 4;
-    }
-    atomic_store(&c.state, OMX_StateLoaded);
     int result = 5;
-    if (start(&c) && tg_view_start(&c.view, c.menu)) {
+    c.graph.guard = graph_guard;
+    c.graph.context = &c;
+    bool opened = omx_graph_open(&c.graph);
+    if (opened && c.graph.clean) {
+        /* The media client's callback threads can outlive FreeHandle.
+         * Keep its already-loaded code mapped for this viewer's lifetime.
+         * The graph still returns every buffer and component normally. */
+        void *sender = dlopen("libOmxMdcSenderSink.so", RTLD_NOLOAD | RTLD_NOW | RTLD_NODELETE);
+        if (sender) dlclose(sender);
+    }
+    if (opened && tg_view_start(&c.view, c.menu)) {
         alarm(0); /* Signal loss is allowed for the duration of the selection. */
         rc = nir_live_drain(&input, picture, &c);
         alarm(8);
@@ -442,7 +247,7 @@ int n3_play_stream(int fd, int menu, bool (*notify)(bool))
          * depends on the UI layer controlled by the preload module. */
         if (!rc && finish(&c)) result = 0;
         if (cancel && c.scanned && c.video == getpid() &&
-            c.last_scan.frames != c.first_scan.frames && !atomic_load(&c.error))
+            c.last_scan.frames != c.first_scan.frames && !atomic_load(&c.graph.error))
             result = 0;
         tg_view_stop(&c.view);
         if (atomic_load(&c.view.failed)) result = 6;
@@ -451,31 +256,23 @@ int n3_play_stream(int fd, int menu, bool (*notify)(bool))
     /* The receiver path can already be returning to DJI when a user leaves.
      * From here on the only HAL operations are to release our handles.
      * UI, MEDIA and display state are still checked after deinit. */
-    c.releasing = true;
-    if (!idle(&c)) {
-        c.reason = "idle";
-        printf("NATIVE_CLOSE idle failed decoder=%u renderer=%u\n",
-               atomic_load(&c.state), atomic_load(&c.sink_state));
+    if (!omx_graph_close(&c.graph)) {
+        if (!c.graph.reason) c.graph.reason = "idle";
         result = 6;
     }
-    for (unsigned i = 0; i < c.in.count; ++i)
-        if (c.api.FreeBuffer(c.dec, 0, c.in.buf[i])) { puts("NATIVE_CLOSE input"); result = 6; }
-    for (unsigned i = 0; i < c.sub.count; ++i)
-        if (c.api.FreeBuffer(c.sink, 1, c.sub.buf[i])) { puts("NATIVE_CLOSE sub"); result = 6; }
-    if (c.sink && c.api.FreeHandle(c.sink)) { puts("NATIVE_CLOSE renderer"); result = 6; }
-    c.sink = NULL;
-    if (c.api.FreeHandle(c.dec)) { puts("NATIVE_CLOSE dec"); result = 6; }
-    if (c.api.Deinit()) { puts("NATIVE_CLOSE deinit"); result = 6; }
-    if (!unchanged(&c)) { c.reason = "final-owner"; result = 6; }
+    if (c.graph.api.Deinit()) { puts("NATIVE_CLOSE deinit"); result = 6; }
+    c.graph.releasing = true;
+    if (!unchanged(&c)) { c.graph.reason = "final-owner"; result = 6; }
     openipc_summary(AT_FDCWD, "video.report",
                     "viewer=%d rc=%d au=%u sent=%" PRIu64 " trimmed=%u peak=%u peak_bytes=%u"
                     " frames=%u dropped=%u error=%x input=%d cancel=%d reason=%s"
-                    " hevc_bytes=%" PRIu64 " resets=%" PRIu64 " catchup=%" PRIu64 " hold_us=%" PRIu64 "\n",
+                    " clean=%d fallback=%s blocked=%x fault=%u/%x hevc_bytes=%" PRIu64 " resets=%" PRIu64 " catchup=%" PRIu64 " hold_us=%" PRIu64 "\n",
                     getpid(), result, input.records, c.sent, input.trimmed,
                     input.peak_records, input.peak_bytes,
                     (uint32_t)(c.last_scan.frames - c.first_scan.frames),
-                    (uint32_t)(c.last_scan.drops - c.first_scan.drops), atomic_load(&c.error),
-                    rc, (int)cancel, c.reason ? c.reason : "none",
-                    c.sent_bytes, c.clock.resets, c.clock.catchup, c.clock.max_hold);
+                    (uint32_t)(c.last_scan.drops - c.first_scan.drops), atomic_load(&c.graph.error),
+                    rc, (int)cancel, c.graph.reason ? c.graph.reason : "none",
+                    c.graph.clean, c.graph.fallback ? c.graph.fallback : "none", c.graph.blocked,
+                    c.graph.fallback_node, c.graph.fallback_error, c.sent_bytes, c.clock.resets, c.clock.catchup, c.clock.max_hold);
     return result;
 }

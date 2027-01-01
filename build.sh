@@ -19,8 +19,8 @@ if [[ "$(arm-none-eabi-gcc -dumpfullversion 2>/dev/null || true)" != 14.2.1 ]]; 
 fi
 python=${PYTHON:-python3}
 "$python" -c 'import numpy'
-bash test/run.sh
 bash scripts/deps.sh
+bash test/run.sh
 sdk=build/deps/tinkerglass
 tg=(node "$sdk/bin/tg.js")
 "${tg[@]}" dev check --dir=. --firmware=01.00.0900 --strict

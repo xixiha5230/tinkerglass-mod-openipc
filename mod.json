@@ -3,7 +3,7 @@
   "schema": 3,
   "id": "openipc",
   "name": "OpenIPC",
-  "version": "0.4.21",
+  "version": "0.4.22-alpha.21",
   "summary": "N3 Select Aircraft entry, WFB receiver and hardware HEVC viewer for OpenIPC.",
   "description": "Select OpenIPC in the stock aircraft picker. Uses the N3 internal receiver with a user-supplied WFB pairing file. Waits across signal loss and returns to the previous DJI selection on confirmation. For stationary bench use only.",
   "platforms": {
@@ -26,8 +26,8 @@
     "Publishes measured HEVC bitrate and WFB fragment quality to the stock OSD while video is displayed.",
     "Uses a stock Status list item for the selected input, waiting for video and signal recovery.",
     "Choose the receiver frequency and channel width in the stock Transmission menu or in OpenIPC settings.",
-    "Routes manual Quick Bar recording to the stock panel recorder only with valid video and a writable microSD.",
-    "Starts the stock Find My Drone background recorder after stable OpenIPC video. This may replace the previous clip, even without a microSD card."
+    "Uses the stock recorder for manual Quick Bar recording with a live picture and writable microSD.",
+    "Feeds clean video to the stock Find My Drone recorder, including while menus are open. This may replace the previous clip, even without a microSD card."
   ],
   "assets": [
     "assets/tile.rgba",
@@ -80,6 +80,7 @@
         "src": [
           "viewer/viewer.c",
           "viewer/hevc.c",
+          "viewer/omx_graph.c",
           "viewer/tg_view.c",
           "viewer/n3_live_au.c",
           "build/deps/omx/device/pc-display/pc_omx.c",
@@ -131,7 +132,8 @@
   "config": {
     "freq_group": {
       "type": "enum",
-      "label": "频段",
+      "label": "Band",
+      "help": "频段。选择发射端主信道所在的频率范围。",
       "default": "5745-5885 MHz",
       "options": [
         "5500-5720 MHz",
@@ -141,7 +143,8 @@
     },
     "freq_100": {
       "type": "enum",
-      "label": "接收频率",
+      "label": "Frequency",
+      "help": "接收频率。选择与发射端一致的主信道。",
       "default": "CH100 5500MHz",
       "options": [
         "CH100 5500MHz",
@@ -164,7 +167,8 @@
     },
     "freq_149": {
       "type": "enum",
-      "label": "接收频率",
+      "label": "Frequency",
+      "help": "接收频率。选择与发射端一致的主信道。",
       "default": "CH161 5805MHz",
       "options": [
         "CH149 5745MHz",
@@ -183,7 +187,8 @@
     },
     "width": {
       "type": "enum",
-      "label": "信道带宽",
+      "label": "Bandwidth",
+      "help": "信道带宽。与发射端保持一致，40 MHz 为实验功能。",
       "default": "20 MHz",
       "options": [
         "20 MHz",

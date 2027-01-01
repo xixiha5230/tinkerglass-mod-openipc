@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Isolate each fixture's files. No device, ADB, network or third-party SDK.
+# Host fixtures need no device, ADB or network. Optional headers are used only if present.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
@@ -13,6 +13,13 @@ for source in test/*.c; do
     set --
     if [[ "$name" = ht40 ]]; then
         set -- radio/phy/n3_phy_ldpc.c radio/ht40.c -lm -lz
+    elif [[ "$name" = omx_graph ]]; then
+        omx=build/deps/omx/device/pc-display
+        if [[ ! -f "$omx/pc_omx.h" ]]; then
+            echo 'skip  omx_graph (requires the headers fetched by scripts/deps.sh)'
+            continue
+        fi
+        set -- -D_DEFAULT_SOURCE -D_DARWIN_C_SOURCE -Wno-cpp -I"$omx" -I"$omx/include" viewer/omx_graph.c
     elif [[ "$name" = live_au ]]; then
         set -- viewer/n3_live_au.c
     fi

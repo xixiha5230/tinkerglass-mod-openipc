@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* N3 01.00.0900. The local gallery and Find My Drone pages share
- * DuGalleryMenuPlayerPage. Defer only their original Start callback
- * while OpenIPC releases VIDEO0. No filename, storage or seek logic. */
+/* On N3 01.00.0900 the Safety action creates a player page and starts
+ * it in a single EW call. Wait for VIDEO0 before that call. Album pages
+ * can also start independently, so retain their existing Start gate. */
 #define _GNU_SOURCE
 #include <stdatomic.h>
 #include <string.h>
@@ -12,12 +12,15 @@
 
 #define API __attribute__((visibility("default")))
 typedef void (*page_fn)(void *);
+typedef void (*action_fn)(void *, void *);
 static struct playback_gate gate;
 static _Atomic uint64_t requested;
 static struct {
     void *object, *root;
     void *(*get_root)(void *);
     page_fn start, release, back;
+    action_fn action;
+    void *owner;
 } page;
 
 static void move(enum playback_phase phase)
@@ -31,6 +34,7 @@ bool openipc_playback_active(void) { return playback_phase(gate) != PB_LIVE; }
 
 static void drop_page(void)
 {
+    if (page.owner) page.release(page.owner);
     if (page.object) page.release(page.object);
     memset(&page, 0, sizeof page);
 }
@@ -53,6 +57,48 @@ static bool local_page(void *self)
     if (self) memcpy(&type, self, sizeof type);
     return type && (type == tg_sym("__vmt_DuGalleryMenuPlayerPage") ||
                     type == tg_sym("__vmt_DuGalleryMenuBgVideoPlayerPage"));
+}
+
+/* A stock menu tap passes the actual item as the EW sender. Retain it
+ * while draining the viewer. A detached menu cancels the request. */
+API void DuMenuItemsEntryActions_GlsPlayBgVideoPageEntryAction(void *self, void *sender)
+{
+    action_fn next = tg_sym_next("DuMenuItemsEntryActions_GlsPlayBgVideoPageEntryAction",
+                                 DuMenuItemsEntryActions_GlsPlayBgVideoPageEntryAction);
+    if (!next) return;
+    if (!openipc_selected() || openipc_aircraft_busy()) {
+        next(self, sender);
+        return;
+    }
+    if (!self || !sender || openipc_playback_active()) return;
+    page_fn hold = tg_sym("EwLockObject"), release = tg_sym("EwUnlockObject");
+    void *(*root)(void *) = tg_sym("CoreView__GetRoot");
+    void *attached = root ? root(sender) : NULL;
+    if (!hold || !release || !attached) return;
+    hold(self);
+    hold(sender);
+    page.owner = self;
+    page.object = sender;
+    page.action = next;
+    page.root = attached;
+    page.release = release;
+    page.get_root = root;
+    move(PB_OPENING);
+}
+
+static void enter_find(void)
+{
+    action_fn action = page.action;
+    void *owner = page.owner, *sender = page.object;
+    page_fn release = page.release;
+    memset(&page, 0, sizeof page);
+    /* The new page uses this already-released display. If the
+     * original action declines the request, go through normal return. */
+    move(PB_REPLAY);
+    action(owner, sender);
+    release(owner);
+    release(sender);
+    if (!page.object) returning();
 }
 
 API void DuGalleryMenuPlayerPage_Start(void *self)
@@ -107,7 +153,7 @@ void openipc_playback_preempt(void)
 {
     if (playback_phase(gate) != PB_OPENING) return;
     void *root = page.get_root(page.object);
-    if (root && (!page.root || root == page.root)) page.back(page.object);
+    if (page.back && root && (!page.root || root == page.root)) page.back(page.object);
     if (page.object) returning();
 }
 
@@ -122,11 +168,15 @@ bool openipc_playback_update(uint64_t released)
     bool attached = !page.root || root == page.root;
     switch (playback_step(gate, released, attached, session_ms())) {
     case PB_ENTER:
+        if (page.action) {
+            enter_find();
+            break;
+        }
         move(PB_REPLAY);
         page.start(page.object);
         break;
     case PB_BACK:
-        if (attached && root) page.back(page.object);
+        if (page.back && attached && root) page.back(page.object);
         if (page.object) returning();
         break;
     case PB_RESUME:

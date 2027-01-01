@@ -28,12 +28,13 @@ static int owner_fd = -1;
 static int ui;
 static uint64_t selection;
 static unsigned selected_channel;
-void openipc_measure(uint64_t ms, uint64_t bytes)
+void openipc_measure(uint64_t ms, uint64_t bytes, bool clean)
 {
     static struct meter_window window;
     static struct meter_sample latest;
     static uint64_t first, last_post;
     bool reset = meter_advance(&latest, selection, ms);
+    latest.clean = clean;
     if (reset) window = (struct meter_window){0};
     uint64_t start = window.first;
     uint32_t kbps = meter_count(&window, ms, bytes);
@@ -200,7 +201,12 @@ static int onboard(unsigned width)
             }
             break;
         }
+        /* All native video calls and the WFB worker have finished. The
+         * video watchdog must not kill a healthy receiver restoration, which
+         * can take longer than the decoder shutdown budget. */
+        alarm(0);
         session_ready(owner_fd, false);
+        input_state(INPUT_VIDEO_RELEASED);
         if (active()) kill(supervisor, SIGTERM);
         pid_t done;
         do done = waitpid(supervisor, &status, 0); while (done < 0 && errno == EINTR);

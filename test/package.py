@@ -3,12 +3,31 @@
 
 import hashlib
 import json
+import os
+import struct
+import subprocess
 import sys
 from pathlib import Path
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = "mods/openipc/"
+
+
+def check_console_text(manifest: dict) -> None:
+    # Tinkerglass draws a missing glyph as '?'. The console uses the same
+    # labels as the desktop app, but help text and file uploads stay on the PC.
+    strings = [manifest["name"]]
+    for field in manifest["config"].values():
+        strings.extend([field["label"], *field["options"]])
+    fonts = ROOT / "build/deps/tinkerglass/device/lib/ui/font"
+    for face in ("body", "strong", "small", "title", "mono"):
+        atlas = (fonts / f"{face}.tgf").read_bytes()
+        assert atlas[:4] == b"TGF1", face
+        count, = struct.unpack_from("<H", atlas, 10)
+        supported = {chr(cp) for cp, in struct.iter_unpack("<I16x", atlas[16:16 + 20 * count])}
+        for text in strings:
+            assert set(text) <= supported, f"{face}.tgf cannot display {text!r}"
 
 
 def verify(path: Path) -> None:
@@ -25,6 +44,7 @@ def verify(path: Path) -> None:
     assert config["width"]["options"] == ["20 MHz", "40 MHz"]
     assert config["width"]["default"] == "20 MHz"
     assert config["freq_149"]["default"] == "CH161 5805MHz"
+    check_console_text(manifest)
     for key, start, end in [("freq_100", 100, 144), ("freq_149", 149, 177)]:
         assert config[key]["options"] == [f"CH{ch} {5000 + 5 * ch}MHz" for ch in range(start, end + 1, 4)]
 
@@ -58,6 +78,17 @@ def verify(path: Path) -> None:
                 assert data.startswith((ROOT / "NOTICE").read_bytes())
             else:
                 assert data.startswith(b"\x7fELF")
+                # Only the standalone viewer supplies the local MDC provider.
+                # The menu shares a process with DJI's own media clients.
+                assert (b"mdc_service_start\0" in data) == name.endswith("/bin/viewer"), name
+                if name.endswith("/bin/viewer") and (ndk := os.environ.get("NDK_BIN")):
+                    # build.sh sets NDK_BIN. A string alone would also match an
+                    # import, which cannot override the sender's startup call.
+                    symbols = subprocess.check_output(
+                        [Path(ndk) / "llvm-nm", "-D", "--defined-only", "--format=posix", "-"],
+                        input=data,
+                    )
+                    assert any(line.startswith(b"mdc_service_start T ") for line in symbols.splitlines()), name
                 if name.endswith("openipc.so"):
                     # Tuning and recording need no OTG manager or rate queries.
                     for symbol in (b"DeviceOTG", b"OtgManager", b"media_recorder_get_param"):

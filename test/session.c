@@ -46,7 +46,9 @@ int main(void)
     struct viewer_state radio = {.enabled = 1, .menu = 42, .channel = 161, .worker = getpid(),
                                  .requested = 1, .input = INPUT_LISTENING};
     umask(0077);
+    assert(radio_released(OPENIPC_RADIO_CTL));
     int lock = radio_claim(&radio);
+    assert(!radio_released(OPENIPC_RADIO_CTL));
     assert(lock >= 0 && radio_claim(&radio) < 0 && !radio_bound(&radio));
     radio.input = INPUT_MPDU;
     assert(radio_bound(&radio));
@@ -70,6 +72,7 @@ int main(void)
     --radio.worker;
     radio.enabled = 1;
     close(lock);
+    assert(radio_released(OPENIPC_RADIO_CTL));
     assert(!radio_bound(&radio));
     assert(!session_handoff(&radio, 42, 161, 1));
     assert(!unlink(OPENIPC_RADIO_CTL));
@@ -117,6 +120,13 @@ int main(void)
     assert(!session_quiesce(p, 42, now, VIEW_PLAY, true));
     assert(session_ready(owner, true) && session_phase(probe, 42, now) == VIEW_DONE);
     assert(!session_quiesce(p, 42, now, VIEW_DONE, true));
+    assert(!session_video_released(p, 42, now));
+    const uint32_t drained = INPUT_VIDEO_RELEASED;
+    assert(pwrite(owner, &drained, sizeof drained, offsetof(struct viewer_state, input)) == sizeof drained);
+    assert(!session_video_released(p, 42, now)); /* ready is still set */
+    assert(session_ready(owner, false) && session_video_released(p, 42, now));
+    assert(!session_video_released(p, 41, now) && !session_video_released(p, 42, now - 1));
+    assert(!session_released(p, 42, now) && !session_offer(p, 42, 161, now));
     close(owner);
     assert(!session_quiesce(p, 42, now, VIEW_DONE, false));
     assert(session_quiesce(p, 42, now, VIEW_DONE, true));

@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 /* N3 01.00.0900. ID 1 shares the graph and belongs to Find My Drone. */
-enum { NORMAL_RECORD = 0, PANEL_STREAM = 1 };
+enum { NORMAL_RECORD = 0, WIRELESS_STREAM = 0, PANEL_STREAM = 1 };
 enum rec_state { REC_UNKNOWN, REC_IDLE, REC_STARTING, REC_RUNNING, REC_STOPPING };
 enum rec_intent { REC_NONE, REC_BEGIN, REC_END };
 enum rec_button { REC_UNAVAILABLE, REC_READY, REC_PENDING, REC_ACTIVE };
@@ -13,7 +13,7 @@ enum rec_button { REC_UNAVAILABLE, REC_READY, REC_PENDING, REC_ACTIVE };
 struct rec_sample {
     uintptr_t manager;
     int id, stream, state;
-    bool media_ok, frames;
+    bool media_ok, frames, clean;
 };
 struct rec_lease {
     uintptr_t manager;
@@ -23,7 +23,8 @@ struct rec_lease {
 
 static inline bool rec_available(struct rec_sample s)
 {
-    return s.manager && s.frames && s.media_ok && s.id == NORMAL_RECORD && s.stream == PANEL_STREAM;
+    return s.manager && s.frames && s.media_ok && s.id == NORMAL_RECORD &&
+           (s.stream == PANEL_STREAM || (s.stream == WIRELESS_STREAM && s.clean));
 }
 
 /* No observed recording is ours unless our own start was acknowledged.

@@ -13,14 +13,14 @@ static uint64_t mock_clock(void) { return now; }
 #define session_ms mock_clock
 #include "../preload/find.c"
 
-static unsigned char object[FPV_PAGE + 1];
+static unsigned char object[1];
 static void *current = object;
 static int state = REC_IDLE, starts, ends;
 static bool visible = true, playback, nested_stop;
 static struct meter_sample scan = {.token = 42};
 
 bool openipc_record_live(void) { return visible; }
-int openipc_record_source(void) { return PANEL_STREAM; }
+int openipc_record_source(void) { return WIRELESS_STREAM; }
 uint64_t openipc_playback_ticket(void) { return playback ? PB_OPENING : PB_LIVE; }
 static int by_id(void *p, int id)
 {
@@ -29,7 +29,7 @@ static int by_id(void *p, int id)
 }
 static int start(void *p)
 {
-    assert(p == current && state == REC_IDLE && !playback && visible && object[FPV_PAGE]);
+    assert(p == current && state == REC_IDLE && !playback && visible && scan.clean);
     ++starts;
     state = REC_RUNNING;
     if (nested_stop) STOP_BG(p);
@@ -60,6 +60,7 @@ static void frames(unsigned n)
     for (unsigned i = 0; i < n; ++i) {
         now += 250;
         meter_advance(&scan, 42, now);
+        scan.clean = 1;
         openipc_find_step(scan, true);
     }
 }
@@ -74,6 +75,7 @@ static void continuous(void)
         now = begin + t;
         if (t % 117 == 0) {
             meter_advance(&scan, 42, now);
+            scan.clean = 1;
             if (now - published.at >= PICTURE_POST_MS) published = scan;
         }
         if (t % OBSERVER_MS == OBSERVER_MS - 1)
@@ -87,9 +89,10 @@ int main(void)
     state = REC_RUNNING;
     assert(STOP_BG(current) == 0 && ends == 1);
     openipc_find_prepare(NULL);
+    visible = false;
     frames(12);
-    assert(!starts); /* not on the FPV page */
-    object[FPV_PAGE] = 1;
+    assert(!starts); /* cannot start without confirmed pictures */
+    visible = true;
     frames(9);
     assert(starts == 1 && openipc_find_owned());
     assert(!request_stop(current, bg.source_check) && ends == 1);
@@ -105,7 +108,7 @@ int main(void)
     assert(starts == 1); /* brief reconnect cannot replace the previous clip */
     frames(1);
     assert(starts == 2);
-    now += PICTURE_GAP_MS;
+    now += VIDEO_GAP_MS;
     assert(!request_stop(current, bg.source_check) && ends == 3);
     frames(10);
     assert(starts == 3);
@@ -118,24 +121,28 @@ int main(void)
     frames(22); /* an explicit stop inside start must also prevent retries */
     assert(starts == 4 && ends == 5 && !openipc_find_owned());
 
-    /* A five-way menu visit does not break the renderer's picture run.
-     * Return to FPV must nevertheless requalify for a new stock clip. */
+    /* No UI page flag is read. The stock task observes the same
+     * owner across menus. Only loss of the actual video closes it. */
     nested_stop = false;
     now += 500;
     frames(9);
     uint64_t before = scan.since;
-    object[FPV_PAGE] = 0;
-    frames(12);
+    frames(160);
+    assert(starts == 5 && ends == 5 && openipc_find_owned());
+    assert(!request_stop(current, bg.source_check) && ends == 5);
+    assert(scan.since == before && openipc_find_owned());
+    now += PICTURE_GAP_MS;
+    openipc_find_step(scan, true);
+    assert(!request_stop(current, bg.source_check));
+    frames(4);
+    assert(scan.since != before && starts == 5 && ends == 5);
+    visible = false;
+    now += VIDEO_GAP_MS;
+    openipc_find_step(scan, false);
     assert(starts == 5 && ends == 6 && !openipc_find_owned());
-    object[FPV_PAGE] = 1;
-    frames(8);
-    assert(starts == 5);
-    frames(1);
-    assert(scan.since == before && starts == 6 && openipc_find_owned());
-    object[FPV_PAGE] = 0;
-    assert(!request_stop(current, bg.source_check) && ends == 7);
-    object[FPV_PAGE] = 1;
-    frames(9);
-    assert(starts == 7 && openipc_find_owned());
+    now += 45000;
+    visible = true;
+    frames(5);
+    assert(starts == 5 && ends == 6); /* short reconnect preserves clip */
     return 0;
 }

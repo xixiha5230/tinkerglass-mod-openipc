@@ -7,7 +7,7 @@ static struct find_input live(uint64_t now, uint64_t since)
 {
     return (struct find_input) {
         .manager=1, .viewer=100, .since=since, .picture=now, .now=now,
-        .permitted=true, .fpv=true, .openipc=true, .stream=PANEL_STREAM, .state=REC_IDLE
+        .permitted=true, .live=true, .clean=true, .stream=WIRELESS_STREAM, .state=REC_IDLE
     };
 }
 
@@ -34,10 +34,10 @@ int main(void)
         assert(!find_step(&l, t));
     }
     t.now = t.picture = t.now + 250;
-    t.fpv = false;
+    t.live = false;
     assert(!find_step(&l, t));
-    t.fpv = true;
-    assert(!find_step(&l, t)); /* returning to FPV requires fresh evidence */
+    t.live = true;
+    assert(!find_step(&l, t)); /* returning to live video requires fresh evidence */
     t.now = t.picture = 8750;
     qualify(&l, t);
     t.manager++;
@@ -45,17 +45,17 @@ int main(void)
     l = (struct find_lease){0};
     qualify(&l, s);
     t = s; t.permitted = false; assert(!find_step(&l, t));
-    t = s; t.openipc = false; assert(!find_step(&l, t));
+    t = s; t.clean = false; assert(!find_step(&l, t));
     t = s; t.picture--; assert(!find_step(&l, t));
     t = s; t.now += PICTURE_GAP_MS; assert(!find_step(&l, t));
     t = s; t.since = t.viewer - 1; assert(!find_step(&l, t));
-    t = s; t.fpv = false; assert(!find_step(&l, t));
+    t = s; t.live = false; assert(!find_step(&l, t));
     t = s; t.playback = true; assert(!find_step(&l, t));
-    t = s; t.stream = 0; assert(!find_step(&l, t));
+    t = s; t.stream = PANEL_STREAM; assert(!find_step(&l, t));
     t = s; t.manager = 0; assert(!find_step(&l, t));
     t = s; t.state = REC_RUNNING;
     assert(!find_step(&l, t) && !find_live_source(&l, t, true));
-    t.openipc = false;
+    t.clean = false;
     assert(!find_step(&l, t)); /* cannot end somebody else's recording */
 
     find_ack(&l, s, FIND_BEGIN, -1);
@@ -77,12 +77,17 @@ int main(void)
     t.state = REC_IDLE;
     assert(!find_step(&other, t));
     t.state = REC_RUNNING;
-    t.fpv = false; assert(!find_live_source(&l, t, true));
-    t.fpv = true; t.openipc = false; assert(!find_live_source(&l, t, true));
-    t.openipc = true; t.permitted = false; assert(!find_live_source(&l, t, true));
+    t.live = false;
+    assert(find_live_source(&l, t, true) && find_step(&l, t) == FIND_NONE);
+    t.live = true; t.clean = false; assert(!find_live_source(&l, t, true));
+    t.clean = true; t.permitted = false; assert(!find_live_source(&l, t, true));
     t.permitted = true; t.manager++; assert(!find_live_source(&l, t, true));
     t = s; t.state = REC_RUNNING; t.now += PICTURE_GAP_MS;
-    assert(!find_live_source(&l, t, true)); /* no observer heartbeat */
+    assert(find_live_source(&l, t, true)); /* sender retained in a gap */
+    t.stream = PANEL_STREAM;
+    assert(!find_live_source(&l, t, true));
+    t = s; t.state = REC_RUNNING; t.viewer++;
+    assert(!find_live_source(&l, t, true));
     s.state = REC_STARTING;
     assert(!find_step(&l, s));
     t = s; t.playback = true; assert(!find_step(&l, t));
@@ -110,8 +115,12 @@ int main(void)
     qualify(&l, s);
     find_ack(&l, s, FIND_BEGIN, 0);
     s.state = REC_RUNNING;
-    s.since++;
+    s.now += PICTURE_GAP_MS;
+    assert(find_live_source(&l, s, true) && !find_step(&l, s));
+    s.since = s.picture = s.now;
+    assert(find_live_source(&l, s, true) && !find_step(&l, s));
+    s.now += VIDEO_GAP_MS;
     assert(!find_live_source(&l, s, true));
-    assert(find_step(&l, s) == FIND_END); /* a missed gap is still a gap */
+    assert(find_step(&l, s) == FIND_END);
     return 0;
 }

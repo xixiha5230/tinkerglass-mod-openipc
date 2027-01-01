@@ -25,7 +25,7 @@
 #include "playback.h"
 #include "display_guard.h"
 
-static char control[384], launch[384];
+static char control[384], radio_control[384], launch[384];
 static uint64_t requested, retry;
 static _Atomic uint64_t token, returning;
 static const tg_display_api *display;
@@ -150,7 +150,8 @@ static bool radio_restored(void)
     /* The outgoing receiver can still be active while its session is draining. */
     if (!atomic_load(&radio_lease)) return true;
     char prop[PROP_VALUE_MAX];
-    return __system_property_get("dji.sdrs_agent_service", prop) > 0 && !strcmp(prop, "1") &&
+    return radio_released(radio_control) &&
+           __system_property_get("dji.sdrs_agent_service", prop) > 0 && !strcmp(prop, "1") &&
            __system_property_get("init.svc.dji_sdrs_agent", prop) > 0 && !strcmp(prop, "running");
 }
 
@@ -244,6 +245,7 @@ static bool launch_viewer(uint64_t now)
 static void recover(uint64_t now)
 {
     if (retry && now < retry) return;
+    if (!radio_released(radio_control)) return;
     if (retry && launch_viewer(now)) return;
     retry = now + backoff;
     backoff = backoff < 30000 ? backoff * 2 : 60000;
@@ -360,6 +362,11 @@ static uint64_t playback_release(uint64_t ticket, uint64_t id, enum viewer_phase
     if ((ticket & 3) == PB_RETURN && phase != VIEW_DONE) return ticket;
     bool idle = openipc_record_idle();
     if (ticket != openipc_playback_ticket()) return 0;
+    if ((ticket & 3) == PB_OPENING && phase == VIEW_DONE && idle &&
+        !openipc_find_owned() && session_video_released(control, getpid(), id)) {
+        struct owners p;
+        return read_display_owners(&p) && permitted(p, getpid(), 0) ? ticket : 0;
+    }
     return viewer_released(id, phase, idle) ? ticket : 0;
 }
 
@@ -400,8 +407,11 @@ static void *observe(void *unused)
         bool retuning = id == atomic_load(&previous_receiver);
         bool allow = !handoff && !retuning && (!ticket || (ticket & 3) == PB_RETURN) &&
                      phase == VIEW_PLAY && fresh;
+        bool attached = !handoff && !retuning && !ticket && measurement.token == id &&
+                        measurement.clean && phase == VIEW_PLAY;
+        openipc_record_route(attached ? id : 0, allow);
         openipc_record_step(allow ? measurement.at : 0, allow ? measurement.since : 0);
-        openipc_find_step(measurement, allow && !ticket);
+        openipc_find_step(measurement, attached);
         uint64_t released = 0, returned = 0;
         if (handoff) {
             if (viewer_released(id, phase, openipc_record_idle()) && radio_restored())
@@ -497,6 +507,7 @@ void openipc_install_service(const tg_host *h)
     import_key();
     snprintf(launch, sizeof launch, "%s/%s", menu, name + 1);
     snprintf(control, sizeof control, "%s/" OPENIPC_VIEW_CTL, run);
+    snprintf(radio_control, sizeof radio_control, "%s/" OPENIPC_RADIO_CTL, run);
     if (h->service_register(OPENIPC_SERVICE, OPENIPC_SERVICE_VERSION, &api) < 0)
         control[0] = 0;
 }

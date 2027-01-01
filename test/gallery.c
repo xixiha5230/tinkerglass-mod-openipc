@@ -33,8 +33,43 @@ static void *tg_sym(const char *name)
     if (!strcmp(name, "DuGalleryMenuPlayerPage_doExit")) return DuGalleryMenuPlayerPage_doExit;
     return NULL;
 }
+static struct dialog rescue = {.type=&background, .root=&root};
+static void find_action(void *owner, void *sender)
+{
+    struct dialog *menu = owner, *item = sender;
+    assert(menu->holds == 1 && item->holds == 1 && item->root == &root);
+    ++item->plays;
+    DuGalleryMenuPlayerPage_Start(&rescue);
+    assert(rescue.plays == item->plays); /* synchronous original Start */
+}
+
+static void test_find_action(void)
+{
+    struct dialog menu = {0}, row = {.root=&root};
+    DuMenuItemsEntryActions_GlsPlayBgVideoPageEntryAction(&menu, &row);
+    uint64_t ticket = openipc_playback_ticket();
+    DuMenuItemsEntryActions_GlsPlayBgVideoPageEntryAction(&menu, &row);
+    assert(ticket && !row.plays && menu.holds == 1 && row.holds == 1);
+    assert(openipc_playback_update(0) && !rescue.plays);
+    row.root = NULL;
+    assert(openipc_playback_update(ticket) && !row.plays && !menu.holds && !row.holds);
+    now += 300;
+    assert(!openipc_playback_update(openipc_playback_ticket()));
+
+    row.root = &root;
+    DuMenuItemsEntryActions_GlsPlayBgVideoPageEntryAction(&menu, &row);
+    assert(openipc_playback_update(ticket) && !row.plays);
+    assert(openipc_playback_update(openipc_playback_ticket()));
+    assert(row.plays == 1 && !menu.holds && !row.holds && rescue.holds == 1);
+    assert(openipc_playback_update(0) && rescue.plays == 1);
+    DuGalleryMenuPlayerPage_exit(&rescue);
+    now += 300;
+    assert(!openipc_playback_update(openipc_playback_ticket()) && !rescue.holds);
+}
+
 static void *tg_sym_next(const char *name, void *current)
 {
+    if (current == DuMenuItemsEntryActions_GlsPlayBgVideoPageEntryAction) return find_action;
     (void)name;
     if (current == DuGalleryMenuPlayerPage_Start) return start;
     if (current == DuGalleryMenuPlayerPage_exit) return leave;
@@ -45,6 +80,7 @@ static void *tg_sym_next(const char *name, void *current)
 
 int main(void)
 {
+    test_find_action();
     struct dialog album = {.type=&local, .root=&root}, find = {.type=&background}, remote = {.type=&other};
     DuGalleryMenuPlayerPage_Start(&remote);
     chosen = false;

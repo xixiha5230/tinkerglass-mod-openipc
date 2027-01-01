@@ -16,7 +16,8 @@
 enum { LAUNCH_WINDOW_MS = 3000 };
 /* One status word per selection. No video or per-frame logs on flash. */
 enum viewer_input {
-    INPUT_NONE = 0, INPUT_LISTENING = 1, INPUT_MPDU = 5, INPUT_RADIO = 6, INPUT_COMPLETE = 100
+    INPUT_NONE = 0, INPUT_LISTENING = 1, INPUT_MPDU = 5, INPUT_RADIO = 6,
+    INPUT_VIDEO_RELEASED = 7, INPUT_COMPLETE = 100
 };
 struct viewer_state {
     uint32_t enabled, menu, channel, worker;
@@ -78,6 +79,17 @@ static inline bool radio_file(int fd)
     struct stat st;
     return fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1 &&
            st.st_uid == geteuid() && (st.st_mode & 0777) == 0600;
+}
+
+/* The receiver supervisor outlives an abnormal renderer exit. Its own
+ * lease remains authoritative until the stock receiver path is restored. */
+static inline bool radio_released(const char *path)
+{
+    int fd = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return errno == ENOENT;
+    bool free = radio_file(fd) && !flock(fd, LOCK_SH | LOCK_NB);
+    close(fd);
+    return free;
 }
 
 static inline int radio_claim(const struct viewer_state *s)
@@ -160,6 +172,21 @@ static inline bool session_released(const char *path, int menu, uint64_t token)
     bool done = !flock(fd, LOCK_SH | LOCK_NB) && pread(fd, &s, sizeof s, 0) == sizeof s &&
                 s.menu == (uint32_t)menu && token && s.requested == token &&
                 (!s.enabled || (s.worker || session_ms() - token > LAUNCH_WINDOW_MS));
+    close(fd);
+    return done;
+}
+
+/* Only a cancelled viewer can release VIDEO0 early. Its independent
+ * receiver supervisor can still be waiting for USB enumeration. No other
+ * viewer may launch until both leases have been returned. */
+static inline bool session_video_released(const char *path, int menu, uint64_t token)
+{
+    int fd = session_open(path, 0);
+    if (fd < 0) return false;
+    struct viewer_state s;
+    bool done = pread(fd, &s, sizeof s, 0) == sizeof s &&
+                s.menu == (uint32_t)menu && token && s.requested == token &&
+                !s.enabled && !s.ready && s.worker && s.input == INPUT_VIDEO_RELEASED;
     close(fd);
     return done;
 }

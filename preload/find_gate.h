@@ -3,6 +3,7 @@
 #define OPENIPC_FIND_GATE_H
 
 #include "meter.h"
+#include "video_link.h"
 #include "record_gate.h"
 
 /* The observer and the native background task share this lease.
@@ -13,12 +14,10 @@ struct find_input {
     uintptr_t manager;
     uint64_t viewer, since, picture, now;
     int state, stream;
-    bool permitted, fpv, openipc, playback;
+    bool permitted, live, playback, clean;
 };
 
-/* Frames acquired off the FPV page or outside this viewer
- * session do not count towards a new clip. This timer is separate
- * from the viewer's (possibly much older) uninterrupted scanout run. */
+/* Admission counts new video only, regardless of the active EW page. */
 struct find_window {
     uintptr_t manager;
     uint64_t viewer, run, first, last;
@@ -30,16 +29,24 @@ struct find_lease {
     bool owned, busy, ending;
 };
 
-static inline bool find_visible(struct find_input s)
+/* The stock recorder receives clean decoder output. A menu change
+ * cannot invalidate the video. Use the same loss boundary as the
+ * viewer, so the native Safety row can open the finished clip. */
+static inline bool find_attached(struct find_input s)
 {
-    return s.permitted && s.fpv && s.openipc && !s.playback && s.manager &&
-           s.stream == PANEL_STREAM && s.viewer && s.since >= s.viewer &&
-           s.picture >= s.since && picture_recent(s.picture, s.now);
+    return s.permitted && !s.playback && s.manager && s.viewer && s.clean &&
+           s.stream == WIRELESS_STREAM && s.since >= s.viewer && s.picture >= s.since &&
+           s.now >= s.picture && s.now - s.picture < VIDEO_GAP_MS;
+}
+
+static inline bool find_receiving(struct find_input s)
+{
+    return find_attached(s) && s.live && picture_recent(s.picture, s.now);
 }
 
 static inline bool find_admit(struct find_window *w, struct find_input s)
 {
-    if (!find_visible(s) || s.state != REC_IDLE) {
+    if (!find_receiving(s) || s.state != REC_IDLE) {
         *w = (struct find_window){0};
         return false;
     }
@@ -62,7 +69,7 @@ static inline bool find_live_source(const struct find_lease *l, struct find_inpu
                                     bool periodic)
 {
     return periodic && l->owned && !l->ending && l->manager == s.manager &&
-           s.state == REC_RUNNING && find_same_run(l, s) && find_visible(s);
+           s.state == REC_RUNNING && l->viewer == s.viewer && find_attached(s);
 }
 
 /* The stock task or the wearer is stopping this recorder. Relinquish
@@ -93,10 +100,11 @@ static inline enum find_command find_step(struct find_lease *l, struct find_inpu
         return FIND_NONE;
     }
     if (s.state == REC_RUNNING || s.state == REC_STARTING) l->busy = true;
-    /* Latch a break, even when video returns before STARTING finishes.
-     * The new signal must qualify independently before replacing a clip. */
-    if (!find_same_run(l, s) || !find_visible(s) || s.state == REC_UNKNOWN)
+    /* Brief frame gaps can span several samples without a link loss.
+     * Latch a confirmed loss, even if STARTING has not completed. */
+    if (l->viewer != s.viewer || !find_attached(s) || s.state == REC_UNKNOWN)
         l->ending = true;
+    if (!l->ending) l->since = s.since;
     if (!l->ending || s.now < l->retry) return FIND_NONE;
     return s.state == REC_RUNNING ||
            (s.state == REC_STARTING && s.now - l->issued >= FIND_START_MS) ? FIND_END : FIND_NONE;

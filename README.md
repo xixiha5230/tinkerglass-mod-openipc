@@ -86,6 +86,8 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 Start with **20 MHz** so both antenna paths receive the same channel. **Transmission → Pilot** and **Tinkerglass → OpenIPC** share the same receiver settings. Changing them leaves the transmitter untouched.
 
+Starting with **v0.4.22-alpha.21**, the goggles' **tinkerglass → Mods → OpenIPC** page shows **Band**, **Frequency** and **Bandwidth**. These labels work with the console's built-in fonts. The stock DJI transmission menu keeps its Chinese labels.
+
 | Match on both ends | Bench profile |
 | --- | --- |
 | Primary channel | CH100–144 (5500–5720 MHz) or CH149–177 (5745–5885 MHz), in steps of four |
@@ -113,11 +115,11 @@ The bitrate comes from HEVC data sent to the decoder. The quality bars reflect m
 <details>
 <summary><strong>Can I record video or use Find My Drone?</strong></summary>
 
-The stock manual recording control requires live video and a writable microSD card. Recording to the card and playing clips in the DJI album still need device testing.
+**Manual recording** uses the DJI Quick Bar and requires live video and a writable microSD card. Use the same button to stop. Automatic recording to the card is not implemented.
 
-**The v0.4.20 download** does not create Find My Drone clips. **The v0.4.21 development build** uses the separate DJI background recorder. It starts automatically after two seconds of steady video on the FPV screen. **This can replace the previous Find My Drone clip**, even with manual recording off.
+**Find My Drone** is separate. The v0.4.20 download does not create these clips. On the v0.4.22 development branch the goggles start the stock background recorder after two seconds of stable video. Opening menus or adjusting brightness keeps the recording running. The clean video feed excludes the goggles' menus. **This can replace your previous Find My Drone clip** even if you never start a manual recording.
 
-After losing the signal, open **Settings → Safety → Find My Drone** on the goggles. The DJI player handles playback. Leaving the player resumes OpenIPC. Bench tests showed about 28–29 seconds of playback. The goggles determine how much footage is retained.
+After signal loss, open **Settings → Safety → Find My Drone**. If the item is gray, wait for the goggles to finish saving the clip and the text to brighten before pressing OK. The goggles determine the duration, usually around 30 seconds. Exit playback to resume reception on the same channel.
 
 </details>
 

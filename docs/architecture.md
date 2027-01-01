@@ -34,7 +34,7 @@ RXDFE sample ring → CEVA DSP → M7 → internal USB → A55
 | [A55](../radio/input.c) | Maintains up to 24 asynchronous USB requests. A bounded worker queue performs LDPC decoding and checks the frame checksum, then retires frames in order. |
 | [WFB](../viewer/wfb/receiver.cpp) | Filters the link ID and radio port. Upstream wfb-ng authenticates the session and data, corrects erasures and orders packets. The queue before the first session announcement holds at most 1,024 packets for up to 50 ms. |
 | [RTP](../viewer/wfb/ffmpeg_rtp.h) | FFmpeg receives in-memory RTP through custom AVIO. A complete random-access picture establishes the HEVC parameters. A damaged picture is discarded. |
-| [Decoder](../viewer/hevc.c) | [n3_live_au.c](../viewer/n3_live_au.c) bounds the input queue and trims to a verified random-access picture under pressure. The stock OMX decoder tunnels its output directly to the renderer. The codec's optional debug callbacks discard dump requests. |
+| [Decoder](../viewer/hevc.c) | [n3_live_au.c](../viewer/n3_live_au.c) bounds the input queue and trims to a verified random-access picture under pressure. The stock OMX splitter routes decoded NV12 to the display and the clean media channel. The codec's optional debug callbacks discard dump requests. |
 
 ### Why the two widths differ
 
@@ -74,10 +74,14 @@ The supervisor allows 45 seconds for startup, then requires worker progress with
 
 ## Native recording and playback
 
-[recorder.c](../preload/recorder.c) forwards manual Quick Bar requests to the DJI recorder (ID 0) only with fresh video and a verified writable microSD target. The stock media service chooses the file and publishes it to the album.
+[omx_graph.c](../viewer/omx_graph.c) follows the two outputs in the N3 liveview configuration. The VC8000D and the input of the native splitter use the same 2048-byte stride for 1920×1080 NV12. Port 1 feeds the renderer. Port 2 runs through DJI's lazy 2D copy to the local media channel used by the recorder. The UI is composed downstream on a separate plane. No video frames pass through the menu process. If the extra graph cannot start, the viewer releases its components and tries the direct display graph once. Display-only sessions cannot replace a Find My Drone clip.
 
-[find.c](../preload/find.c) uses the separate DJI Find My Drone recorder (ID 1). **Starting it can replace the previous rescue clip.** The observer requires two seconds of advancing panel video from one OpenIPC session on the FPV page. The mod supplies that evidence only to the stock background task's periodic source check for a recording it started. It leaves explicit stop requests and recordings started by DJI alone. The firmware-specific page flag is read-only. No flight or motor state is set.
+On N3 01.00.0900, `dji_media_server` owns the media data channel (MDC) service. The OMX sender tries to start a provider in its own process. [codec_callbacks.c](../viewer/codec_callbacks.c) supplies a local resource handle for this request in the standalone viewer only. The sender still connects to DJI's service. This keeps recorder callbacks working after the viewer exits. A successful stop request alone cannot prove that the native recorder has returned its buffers.
 
-The observer checks time since the last measured frame. A break of 400 ms invalidates the run. Opening the main menu also leaves the stock FPV page, even though VIDEO0 can keep advancing beneath it. Returning to FPV starts another two-second check. An explicit stop on the same uninterrupted page takes precedence.
+The two DJI recorders share a source. [recorder.c](../preload/recorder.c) selects the clean feed only after the viewer reports both a live graph and advancing VIDEO0 frames. The observer checks both recorder IDs before changing sources, verifies the readback and restores a previous panel source when idle. It leaves the saved OSD setting alone. A manual Quick Bar request (ID 0) also requires a writable microSD target. The DJI media service writes the file and publishes it to the album.
 
-Switching to another channel, returning to DJI or opening the local player drains the recorder before releasing VIDEO0. [playback.c](../preload/playback.c) resumes the stock page's original Start action. DJI owns storage, retention, file selection and playback. The mod never opens a clip or maintains a second cache.
+[find.c](../preload/find.c) starts DJI's separate Find My Drone recorder (ID 1) after two seconds of confirmed video. **This can replace the previous rescue clip.** The observer qualifies only the same viewer and recorder instance. The background task's periodic source check uses this evidence only for a recording started by OpenIPC. Explicit stops, recordings started by DJI and flight state remain under DJI's control.
+
+The rule follows the video, independent of which menu is open. A 400 ms gap invalidates a pending start. An active recorder follows the viewer's 750 ms signal-loss boundary. During a gap the clean channel receives no new pictures. On confirmed loss the observer closes the clip through DJI. A brief reconnection has to pass the full start check again. The stock Safety menu decides when the clip is available. DJI determines the rolling duration, file location and playback path.
+
+Changing the channel, returning to DJI or opening the local player drains the recorders before releasing VIDEO0. [playback.c](../preload/playback.c) defers the original player Start until the display is free. The mod never opens a clip or maintains a second cache.
