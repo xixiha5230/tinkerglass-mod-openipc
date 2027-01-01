@@ -6,7 +6,7 @@
 
 <div align="center">
 
-在原厂「切换飞行器」里选 OpenIPC，N3 就能用自带天线接收 WFB-ng 图传，硬件解码 1080p HEVC。无需外接网卡，也不用电脑转发视频。
+在原厂「选择机型」里选 OpenIPC，N3 就能用自带天线接收 WFB-ng 图传，硬件解码 1080p HEVC。无需外接网卡，也不用电脑转发视频。
 
 **[English](README.md)** · **[下载 v0.4.20](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.20)** · [首次出画](#首次出画) · [接收参数](#接收参数)
 
@@ -15,36 +15,45 @@
 > [!WARNING]
 > **Alpha 版仅供静止台架测试，禁止用于飞行。** OpenIPC 会临时占用 DJI 射频。请断开飞行器，保持供电与散热，停用其他占用射频的模组。若切回 DJI 失败，可能需要关机再开机。
 
-## 戴上眼镜，能看到什么？
+## 戴上眼镜，怎么用？
+
+菜单截自运行 **v0.4.19** 的 N3，图中的选机、频率、带宽和状态控件与 v0.4.20 使用相同的代码。截图只采集了界面层，背景统一使用 AI 生成的山湖插画。红色 OTG 提示来自截图时的 USB 连接。
 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/images/select-aircraft.png" width="100%" alt="N3 原厂机型列表中，OpenIPC 位于 DJI O4 Air Unit Pro 下方">
+      <img src="docs/images/select-aircraft.jpg" width="100%" alt="原厂选择机型列表，OpenIPC 位于 DJI O4 Air Unit Pro 下方，右侧带绿色对勾">
       <br><strong>1 · 选择 OpenIPC</strong><br>
-      在「状态 → 切换飞行器」选择 <b>OpenIPC</b>。按下确认才会切换。
+      在「状态」页选右上角的「切换」，进入「选择机型」，找到 OpenIPC 并确认。
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/images/change-channel.png" width="100%" alt="眼镜正在连接 OpenIPC，飞手菜单里的信道列表已打开">
-      <br><strong>2 · 调整接收参数</strong><br>
-      即使还在等信号，也能在「图传 → 飞手」调整主信道和带宽。
+      <img src="docs/images/frequency.jpg" width="100%" alt="图传的飞手页展开 OpenIPC 频率列表，选中 CH161 5805MHz">
+      <br><strong>2 · 选主信道</strong><br>
+      进入「图传 → 飞手」，打开「OpenIPC 频率」，选择发射端的主信道。图中为 CH161。
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/images/live-status.png" width="100%" alt="直播画面上叠加原厂状态页，显示正在接收视频、CH161、5805 MHz、HT20">
-      <br><strong>3 · 确认出画</strong><br>
-      视频送到屏幕后，「状态」才会显示绿色对勾。断流后仍保持选中 OpenIPC。
+      <img src="docs/images/bandwidth.jpg" width="100%" alt="OpenIPC 带宽独立列出 20 MHz 和 40 MHz，当前选中 20 MHz">
+      <br><strong>3 · 匹配带宽</strong><br>
+      在「OpenIPC 带宽」选 20 或 40 MHz。确认后自动重新接收，无需再选机型。
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/images/quick-settings.png" width="100%" alt="OpenIPC 直播画面上方展开原厂快捷栏，选中屏幕亮度">
-      <br><strong>4 · 原厂快捷栏</strong><br>
-      直播时向后拨<a href="https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_N3_User_Manual_en.pdf#page=15">五维键</a>，就能调整屏幕亮度或打开眼镜除雾。
+      <img src="docs/images/reception.jpg" width="100%" alt="OpenIPC 状态页选中正在接收视频一行，显示 CH 161、5805 MHz、HT20">
+      <br><strong>4 · 确认出画</strong><br>
+      回到「状态」，看「正在接收视频」旁的绿色对勾。断流后保持选中 OpenIPC，等待信号恢复。
     </td>
   </tr>
 </table>
 
-*截图来自 N3 台架。图 1 为 0.2.0，图 2 为 0.4.11，图 3、4 为 0.4.14。画面顶部的红字是相机叠加的串口提示。新版已将「OpenIPC 信道」拆成「OpenIPC 频率」和「OpenIPC 带宽」。*
+<details>
+<summary><strong>直播时怎样调亮度、开除雾？展开看原厂快捷栏</strong></summary>
+
+在直播画面向后拨[五维键](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_N3_User_Manual_en.pdf#page=15)，左右选择「屏幕亮度」或「眼镜除雾」，按下中键操作。
+
+![原厂快捷栏中选中屏幕亮度，左侧为眼镜除雾和录像](docs/images/shortcuts.jpg)
+
+</details>
 
 ## 首次出画
 
@@ -60,9 +69,9 @@
 
 3. **导入接收密钥。** 在尚未启动接收时，打开 **Mods → OpenIPC → 接收密钥**，选择 `gs.key`。已经配对过同一发射端可以跳过。**Saved** 表示文件已上传，配对是否成功以出画为准。
 
-4. **戴上眼镜。** 按下五维键，在「状态 → 切换飞行器」里确认 **OpenIPC**。首次默认 **CH161（5805 MHz）、20 MHz**。若与发射端不同，在「图传 → 飞手」调整，确认后自动重新接收，无需再选机型。WFB 会话验证成功、收到完整视频关键帧后就会出画。
+4. **开始接收。** 在眼镜的「状态」页选「切换」，确认 **OpenIPC**。首次默认 **CH161（5805 MHz）、20 MHz**。即使显示「等待视频信号」，也能进「图传 → 飞手」调整频率和带宽。WFB 会话验证成功并收到完整视频关键帧后，画面就会出现。
 
-**切回 DJI** 时，在「状态 → 切换飞行器」里选择原来的 DJI 机型并确认。原有配对设置会保留。
+**切回 DJI** 时，在「状态 → 切换」中选择原来的 DJI 机型并确认。原有配对设置会保留。
 
 <details>
 <summary><strong>升级、开机加载与卸载</strong></summary>
@@ -75,7 +84,7 @@
 
 ## 接收参数
 
-第一次建议用 **20 MHz**，两路天线可以同时接收同一个频道。眼镜里的「OpenIPC 频率」和「OpenIPC 带宽」只调整接收端，发射端需要单独设置。
+建议先用 **20 MHz**，让两路天线接收同一频道。「图传 → 飞手」与「Tinkerglass → OpenIPC」共用同一份接收设置。修改眼镜参数不会改变发射端配置。
 
 | 项目 | 台架配置 |
 | --- | --- |

@@ -17,34 +17,43 @@ Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its ow
 
 ## Inside the goggles
 
+These menus were captured on an N3 running **v0.4.19**. The controls shown here use the same code in v0.4.20. We captured only the UI and placed it over a single AI-generated landscape. The red OTG notice comes from the USB connection.
+
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/images/select-aircraft.png" width="100%" alt="OpenIPC highlighted below DJI O4 Air Unit Pro in the N3 aircraft list">
+      <img src="docs/images/select-aircraft.jpg" width="100%" alt="Stock aircraft picker with a green check beside OpenIPC below DJI O4 Air Unit Pro">
       <br><strong>1 · Select OpenIPC</strong><br>
-      In <b>Status → Switch Aircraft</b>, select OpenIPC and confirm. Browsing the list leaves DJI active.
+      Open <b>Status</b>, choose <b>Switch</b> at the top right and confirm OpenIPC in the aircraft list.
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/images/change-channel.png" width="100%" alt="The channel picker open while the goggles wait for OpenIPC on CH157">
-      <br><strong>2 · Tune the receiver</strong><br>
-      Change channel and width in <b>Transmission → Pilot</b>, even while waiting for video.
+      <img src="docs/images/frequency.jpg" width="100%" alt="OpenIPC frequency list in Transmission, Pilot with CH161 5805MHz selected">
+      <br><strong>2 · Set the primary channel</strong><br>
+      In <b>Transmission → Pilot</b>, open <b>OpenIPC 频率</b> (frequency). Match the transmitter’s primary channel.
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/images/live-status.png" width="100%" alt="OpenIPC Status shows a green check and CH161, 5805 MHz, HT20 over the live bench feed">
-      <br><strong>3 · Check live video</strong><br>
-      A green check in <b>Status</b> confirms live video. If the signal drops, OpenIPC stays selected.
+      <img src="docs/images/bandwidth.jpg" width="100%" alt="Separate OpenIPC bandwidth selector with 20 MHz selected and 40 MHz available">
+      <br><strong>3 · Match the width</strong><br>
+      In <b>OpenIPC 带宽</b> (width), select 20 or 40 MHz. Confirm to retune without selecting the aircraft again.
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/images/quick-settings.png" width="100%" alt="The stock screen brightness slider over live OpenIPC video">
-      <br><strong>4 · DJI shortcuts</strong><br>
-      Push the <a href="https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_N3_User_Manual_en.pdf#page=15">5D button</a> backward to adjust brightness or turn on defogging over the live feed.
+      <img src="docs/images/reception.jpg" width="100%" alt="OpenIPC Status with receiving video highlighted on CH 161, 5805 MHz, HT20">
+      <br><strong>4 · Check live video</strong><br>
+      In <b>Status</b>, the green check beside <b>正在接收视频</b> confirms video is reaching the display. OpenIPC stays selected across signal loss.
     </td>
   </tr>
 </table>
 
-*N3 bench captures from 0.2.0 (1), 0.4.11 (2) and 0.4.14 (3–4). The red text comes from the camera’s serial overlay. The current menu has separate frequency and width controls.*
+<details>
+<summary><strong>How do I adjust brightness or turn on defogging during live video?</strong></summary>
+
+Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_N3_User_Manual_en.pdf#page=15) backward to open the stock shortcut menu. Move left or right to select brightness or defogging and press to confirm.
+
+![Stock shortcut menu with brightness selected next to the defogging and recording controls](docs/images/shortcuts.jpg)
+
+</details>
 
 ## First picture
 
@@ -60,9 +69,9 @@ Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its ow
 
 3. **Pair once.** With the receiver idle, open **Mods → OpenIPC** and import `gs.key` under **接收密钥**. Skip this if already paired to the same transmitter. **Saved** confirms the upload. A live picture confirms the match.
 
-4. **Start receiving.** Press the 5D button and confirm **Status → Switch Aircraft → OpenIPC**. A fresh install listens on **CH161 (5805 MHz), 20 MHz**. Match your transmitter under **Transmission → Pilot**. Confirming a change retunes the receiver in place. Video starts after an authenticated WFB session and a complete keyframe.
+4. **Start receiving.** Open **Status**, choose **Switch** and confirm **OpenIPC**. The initial setting is **CH161 (5805 MHz), 20 MHz**. You can adjust both under **Transmission → Pilot** while waiting for video. The picture appears after an authenticated WFB session and a complete keyframe.
 
-**To return to DJI**, confirm your original DJI model in **Status → Switch Aircraft**. The mod leaves DJI pairing settings intact.
+**To return to DJI**, confirm your original model under **Status → Switch**. The mod leaves DJI pairing settings intact.
 
 <details>
 <summary><strong>Updating, starting at power-on or removing the mod</strong></summary>
@@ -75,7 +84,7 @@ Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its ow
 
 ## Receiver settings
 
-The controls adjust the goggles only. Start with **20 MHz** so both antenna paths receive the same channel. In this release, look for **OpenIPC 频率** (frequency) and **OpenIPC 带宽** (width) in **Transmission → Pilot**.
+Start with **20 MHz** so both antenna paths receive the same channel. **Transmission → Pilot** and **Tinkerglass → OpenIPC** share the same receiver settings. Changing them leaves the transmitter untouched.
 
 | Match on both ends | Bench profile |
 | --- | --- |
