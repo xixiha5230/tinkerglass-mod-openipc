@@ -18,12 +18,12 @@ SDK = ROOT / "build/deps/tinkerglass"
 # These are the actual uncompressed images consumed by the N3. Different
 # zlib builds may compress the same instructions differently.
 DIGESTS = {
-    "ap": "79ea5e83a8593024de93624f683a363f66572a9a705ba2735892bd4e230a7649",
+    "ap": "e8679a44ce7423ef3220d9e18e4b1bc8cc9a3b4d1764bbf42d4510753357c6a1",
     "cp": "abb252d041efd8a488909feaaf4aa11072aba2da7cba5404bed337938f3c904a",
     "l1c": "373792fd9d95bd6a1536726f6630ff9aacab44c2dbdd92b498c7d2ebb969027d",
     "boot": "f0a096f618ad936ab3af99859f8ffb4c662766d9b93707ff7525c4d1b156a528",
-    "ht20": "00d503f699d3a16388d264eb705e8e3cf308c062cbf66b09d8b443d5eef3b057",
-    "ht40": "8d187ce28402e781da38e6762920f63fe9df834be54a6bf5bad1033e03fe7ad6",
+    "ht20": "f845f8be4b6f64d7a6b37b70eac68ec25f1eae75cc3d7a71682593a05f7b64ed",
+    "ht40": "0481257d609f6c612e35cbdf35e91928b361a1b73cbe2eac4645b4f22fdb9966",
 }
 
 

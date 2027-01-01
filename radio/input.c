@@ -101,7 +101,7 @@ static int transfer(int fd, const struct oi_client *client, unsigned abi)
         if (p->kind == OI_FINAL) {
             fprintf(stderr, "OpenIPC radio end status=%u sent=%llu full=%llu\n", p->status,
                     (unsigned long long)emitted, (unsigned long long)dropped);
-            return ending && p->status == OI_FINISHED ? 0 : -9;
+            return ending && p->status == OI_FINISHED ? 0 : OI_UNEXPECTED_END;
         }
         if (p->kind == OI_PACKET && !ending) {
             if (soft_failed(&decoder)) return -10;
@@ -141,7 +141,8 @@ int oi_receive(const char *boot, const char *dsp, unsigned channel, unsigned wid
                 started = soft_start(&decoder, emit_checked, (void *)client);
             if (!started) {
                 rc = transfer(g_s2.fd, client, abi);
-                if (soft_finish(&decoder) && !rc) rc = -23;
+                /* Only a fully drained decoder can be reused on a DSP restart. */
+                if (soft_finish(&decoder)) rc = -23;
                 client->metrics->sent = decoder.decoded;
                 client->metrics->full = decoder.pressure;
                 client->metrics->failed = decoder.ldpc_failed;

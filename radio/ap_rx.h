@@ -63,6 +63,7 @@ static void oi_stream(const struct s2_usb_cmd *request, struct s2_usb_rsp *reply
     if (!g_usb.configured || g_usb.ep1_in_busy) return;
 
     uint32_t status = OI_FINISHED, seq = 0, done = 0, valid = 0, beat = 0, blocks = 0;
+    uint32_t usb_peak = 0;
     uint32_t began = cm7_cycles(), lease = began, progress = began, advance = began, alive = began;
     int gain2 = oi_initial_gain(abi), gain3 = gain2;
     struct oi_levels level = {0};
@@ -188,7 +189,10 @@ static void oi_stream(const struct s2_usb_cmd *request, struct s2_usb_rsp *reply
         unsigned bytes = oi_message_bytes(abi, n);
         if (bytes < 64 + used || bytes > sizeof *p) { status = OI_BAD_FRAME; break; }
         for (uint32_t i = used; i < bytes - 64; ++i) p->payload[i] = 0;
+        uint32_t tx = cm7_cycles();
         if (oi_send(p, rx)) { status = OI_USB; break; }
+        uint32_t elapsed = cm7_cycles() - tx;
+        if (elapsed > usb_peak) usb_peak = elapsed;
         if (n && abi == OI_WIDE_ABI) {
             cm7_dsb();
             rx->ack = tag;
@@ -203,16 +207,16 @@ static void oi_stream(const struct s2_usb_cmd *request, struct s2_usb_rsp *reply
     p->number = ++seq;
     p->length = 0;
     p->status = status;
-    p->ticks = cm7_cycles();
+    p->usb_peak_ticks = usb_peak;
     p->receiver = rx->state;
     p->blocks = rx->blocks;
-    p->scans = rx->scans;
+    p->ack_peak_ticks = rx->ack_peak;
     p->found = rx->ready_count;
     p->missing = rx->drops;
     p->done = done;
     p->valid = valid;
     p->gaps = rx->gaps;
-    p->ring = 0;
+    p->ack_long = rx->ack_long;
     for (uint32_t i = 0; i < oi_message_bytes(abi, 0) - 64; ++i) p->payload[i] = 0;
     (void)oi_send(p, NULL);
 }

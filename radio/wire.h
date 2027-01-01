@@ -18,11 +18,18 @@ static inline int oi_initial_gain(unsigned abi)
 }
 enum { OI_PACKET = 1, OI_PROGRESS, OI_FINAL };
 enum { OI_FINISHED, OI_CLIENT_GONE, OI_DSP_STALL, OI_RX_STALL, OI_BAD_FRAME, OI_USB, OI_COMMAND };
+enum { OI_DSP_RUNNING = 1, OI_DSP_NO_ACK = 0x86, OI_DSP_BAD_ACK = 0x88 };
+enum { OI_UNEXPECTED_END = -9 };
 struct oi_transfer {
     uint32_t magic, version, kind, number;
-    uint32_t length, status, ticks, receiver;
-    uint32_t blocks, scans, found, missing;
-    uint32_t done, valid, gaps, ring;
+    uint32_t length, status;
+    /* A final transfer has no live clock, scan or cursor sample. Reuse
+     * those three slots for a bounded postmortem on both radio profiles. */
+    union { uint32_t ticks, usb_peak_ticks; };
+    uint32_t receiver, blocks;
+    union { uint32_t scans, ack_peak_ticks; };
+    uint32_t found, missing, done, valid, gaps;
+    union { uint32_t ring, ack_long; };
     uint8_t payload[OI_STORAGE];
 };
 _Static_assert(sizeof(struct oi_transfer) == 64 + OI_STORAGE, "OpenIPC transfer ABI");

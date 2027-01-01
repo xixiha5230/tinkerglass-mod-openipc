@@ -18,6 +18,7 @@ struct oi_control {
     const uint32_t job_block, job_length, job_target, beat, waits, peak, gaps, flags;
     const uint32_t kernel, source, mode, left, last_pulse, idle, backlog, held;
     const uint32_t phy_command, ack_wait, cached, saves, ready_count;
+    const uint32_t packed_saves, dma_fence, ack_since, slots[2], ack_peak, ack_long;
 };
 struct oi_result {
     uint32_t magic, status, tag, reserved[4], length;
@@ -25,6 +26,7 @@ struct oi_result {
     uint32_t bytes[318];
 };
 _Static_assert(offsetof(struct oi_control, ready_count) == 0x80, "Q3 counters");
+_Static_assert(offsetof(struct oi_control, ack_peak) == 0x98, "Q3 ACK counters");
 _Static_assert(offsetof(struct oi_result, bytes) == 0x40, "OP34 result");
 _Static_assert(OI_RESULT + sizeof(struct oi_result) < 0x80000, "DSP output page");
 

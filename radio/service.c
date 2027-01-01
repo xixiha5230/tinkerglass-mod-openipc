@@ -15,6 +15,7 @@
 #include <sys/system_properties.h>
 #include <sys/wait.h>
 #include "input.h"
+#include "recovery.h"
 #include "load.h"
 #include "session.h"
 #include <sodium/crypto_hash_sha256.h>
@@ -31,12 +32,10 @@ _Static_assert(sizeof images / sizeof *images == 5, "N3 radio firmware");
 static volatile int stop;
 static int session = -1, output = -1, notify = -1;
 static struct viewer_state chosen;
-static uint64_t first_data;
+static uint64_t first_data, final_at, restarting;
 static int run_dir = -1;
-static unsigned count;
-static uint32_t found, omitted, gaps, ap_status, dsp_state, last_blocks;
-static uint32_t last_valid, last_done;
-static bool saw_final;
+static unsigned rx_bandwidth = 20;
+static struct oi_transfer last;
 
 uint64_t now_us(void)
 {
@@ -108,44 +107,60 @@ static int emit(const uint8_t *payload, uint32_t length)
 
 static void report(const struct oi_transfer *p)
 {
-    if (!first_data) first_data = session_ms();
-    found = p->found;
-    omitted = p->missing;
-    gaps = p->gaps;
-    saw_final = p->kind == OI_FINAL;
-    ap_status = p->status;
-    dsp_state = p->receiver;
-    last_blocks = p->blocks;
-    last_valid = p->valid;
-    last_done = p->done;
+    uint64_t now = session_ms();
+    if (!first_data) {
+        first_data = now;
+        if (restarting && p->kind != OI_FINAL)
+            openipc_summary(run_dir, "recovery.report",
+                            "viewer=%u ch=%u width=%u resume_ms=%" PRIu64
+                            " final_to_data_ms=%" PRIu64 " kind=%u\n",
+                            chosen.worker, chosen.channel, rx_bandwidth,
+                            now - restarting, now - final_at, p->kind);
+    }
+    if (p->kind == OI_FINAL) final_at = now;
+    memcpy(&last, p, offsetof(struct oi_transfer, payload));
     uint8_t byte = 1;
     if (write(notify, &byte, 1) < 0 && errno != EAGAIN) stop = 1;
-    if (!count++ || p->kind == OI_FINAL)
-        fprintf(stderr, "OpenIPC RX kind=%u status=%u DSP=%u blocks=%u scans=%u found=%u"
-                " omitted=%u decoded=%u valid=%u gaps=%u offset=%u\n", p->kind,
-                p->status, p->receiver, p->blocks, p->scans, p->found, p->missing,
-                p->done, p->valid, p->gaps, p->ring);
 }
 
-static unsigned rx_bandwidth = 20;
+static int receive(void)
+{
+    first_data = 0;
+    memset(&last, 0, offsetof(struct oi_transfer, payload));
+    struct oi_metrics m = {0};
+    struct oi_client client = {active, emit, report, &m};
+    int rc = oi_receive("boot.bin", "rx.bin", chosen.channel, rx_bandwidth, &stop, &client);
+    bool final = last.kind == OI_FINAL;
+    openipc_summary(run_dir, "radio.report",
+                    "viewer=%u ch=%u width=%u rc=%d ms=%" PRIu64 " found=%u omitted=%u gaps=%u"
+                    " ldpc_fail=%" PRIu64 " invalid=%" PRIu64 " sent=%" PRIu64
+                    " full=%" PRIu64 " queue_full=%" PRIu64 " peak=%u max_age_us=%" PRIu64
+                    " final=%d ap_status=%u dsp_state=%u blocks=%u done=%u valid=%u"
+                    " ack_peak_ticks=%u ack_long=%u usb_peak_ticks=%u warm=%u\n",
+                    chosen.worker, chosen.channel, rx_bandwidth, rc, first_data ? session_ms() - first_data : 0,
+                    last.found, last.missing, last.gaps, m.failed, m.invalid, m.sent, m.full, m.queue_full,
+                    m.peak, m.max_age_us, final, last.status, last.receiver, last.blocks,
+                    last.done, last.valid, final ? last.ack_peak_ticks : 0, final ? last.ack_long : 0,
+                    final ? last.usb_peak_ticks : 0, restarting != 0);
+    return rc;
+}
 
 static int run(void)
 {
     if (!same_viewer()) return 3;
     if (radio_load_s2_n3("ap.bin", "l1c.bin", "cp.bin", &stop)) return 4;
-    struct oi_metrics m = {0};
-    struct oi_client client = {active, emit, report, &m};
-    int rc = oi_receive("boot.bin", "rx.bin", chosen.channel, rx_bandwidth, &stop, &client);
-    openipc_summary(run_dir, "radio.report",
-                    "viewer=%u ch=%u width=%u rc=%d ms=%" PRIu64 " found=%u omitted=%u gaps=%u"
-                    " ldpc_fail=%" PRIu64 " invalid=%" PRIu64 " sent=%" PRIu64
-                    " full=%" PRIu64 " queue_full=%" PRIu64 " peak=%u max_age_us=%" PRIu64
-                    " final=%d ap_status=%u dsp_state=%u blocks=%u done=%u valid=%u\n",
-                    chosen.worker, chosen.channel, rx_bandwidth, rc, first_data ? session_ms() - first_data : 0,
-                    found, omitted, gaps, m.failed, m.invalid, m.sent, m.full, m.queue_full,
-                    m.peak, m.max_age_us, saw_final, ap_status, dsp_state, last_blocks,
-                    last_done, last_valid);
-    fprintf(stderr, "OpenIPC RX receive=%d\n", rc);
+    int rc;
+    for (;;) {
+        rc = receive();
+        uint64_t now = session_ms();
+        if (!oi_restart_allowed(rc, &last, now, restarting) || !same_viewer() ||
+            !property("dji.sdrs_agent_service", "0") || !assets() || !same_viewer()) break;
+        /* oi_receive has drained its threads and closed the USB interface.
+         * Leave the radio lock, MPDU pipe, WFB session and video plane in
+         * place. Only the DSP reboots through the normal OpenOFDM path.
+         * The supervisor still requires fresh progress within 4.5 s. */
+        restarting = session_ms();
+    }
     return rc ? 5 : 0;
 }
 

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include <assert.h>
 #include "wire.h"
+#include "recovery.h"
 #include "ceva.h"
 #include "wide_gain.h"
 #include <string.h>
@@ -22,6 +23,25 @@ int main(void)
     assert(!oi_valid(&p, 0));
     p.kind = OI_FINAL;
     assert(oi_valid(&p, 0));
+    p.receiver = OI_DSP_RUNNING;
+    assert(!oi_restart_allowed(OI_UNEXPECTED_END, &p, 1000, 0));
+    p.valid = 1;
+    assert(oi_restart_allowed(OI_UNEXPECTED_END, &p, 1000, 0));
+    assert(!oi_restart_allowed(0, &p, 1000, 0));
+    p.receiver = OI_DSP_BAD_ACK;
+    assert(!oi_restart_allowed(OI_UNEXPECTED_END, &p, 1000, 0));
+    p.status = OI_DSP_STALL;
+    assert(!oi_restart_allowed(OI_UNEXPECTED_END, &p, 1000, 0));
+    p.receiver = OI_DSP_NO_ACK;
+    assert(oi_restart_allowed(OI_UNEXPECTED_END, &p, 1000, 0));
+    p.kind = OI_PROGRESS;
+    assert(!oi_restart_allowed(OI_UNEXPECTED_END, &p, 1000, 0));
+    p.kind = OI_FINAL;
+    assert(!oi_restart_allowed(OI_UNEXPECTED_END, &p, 1000, 2000));
+    assert(!oi_restart_allowed(OI_UNEXPECTED_END, &p, 60999, 1000));
+    assert(oi_restart_allowed(OI_UNEXPECTED_END, &p, 61000, 1000));
+    p.status = OI_USB;
+    assert(!oi_restart_allowed(OI_UNEXPECTED_END, &p, 61000, 1000));
     p.version = 99;
     assert(!oi_valid(&p, 0));
 

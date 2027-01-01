@@ -257,7 +257,8 @@ def assemble(*, wide: bool) -> tuple[bytes, bytes]:
     ldpc_fast.emit_fast_ldpc_subroutines(asm, parallel_scan=True)
     fft.emit(asm)
 
-    sec0_pmem, _ = asm.finalize(align_bytes=32)
+    sec0_pmem, words = asm.finalize(align_bytes=32)
+    verify_ack(words, asm.labels)
     n3_const_blob = build_n3_const_blob()
     headers = build_header_table(full_size_first=True)
     layouts = build_profile_table()
@@ -301,6 +302,57 @@ def assemble(*, wide: bool) -> tuple[bytes, bytes]:
     assert len(parsed) == len(sec_list)
     verify_bootstrap(boot_words, container)
     return boot_bytes, container
+
+
+def verify_ack(words: list[int], labels: dict[str, int]) -> None:
+    """Run the actual acknowledgement branches, including a wrapped M7 clock."""
+    r = resident
+    sim = ceva_sim.CevaSim(words, base_addr=0x2C0, strict_timing=True)
+    sim.modg = 0x1B
+    read, write = sim.read_u32, sim.write_u32
+
+    def run(start: str, stop: str) -> None:
+        sim.run(labels[start], stop_at={labels[stop]}, max_packets=sim.pkt + 1500)
+        assert not sim.hazards
+
+    write(r.STATE, r.RUNNING)
+    write(r.DONE, 10)
+    write(r.ACK, 9)
+    write(r.PENDING, 11)
+    write(r.TX_READY, 1)
+    write(r.PULSE, 0xFFFFFF00)
+    run("rx_publish", "rx_idle")
+    assert read(r.ACK_SINCE) == 0xFFFFFF00 and read(r.ACK_WAIT) == 1
+    write(r.ACK_WAIT, r.MAX_IDLE - 1)
+    write(r.PULSE, 0x300)
+    write(r.BACKLOG, 1)
+    run("rx_publish", "rx_no_held")
+    assert read(r.ACK_LONG) == 1 and read(r.ACK_PEAK) == 1024
+    write(r.HELD, 12)
+    run("rx_publish", "rx_save_0")
+    write(r.SLOTS[0], 12)
+    write(r.HELD, 13)
+    run("rx_publish", "rx_save_1")
+    write(r.SLOTS[1], 13)
+    write(r.HELD, 14)
+    run("rx_publish", "rx_idle")
+    assert read(r.DROPS) == 0 and read(r.HELD) == 14
+    write(r.PULSE, r.ACK_TIMEOUT_TICKS - 0x101)
+    run("rx_publish", "rx_idle")
+    assert read(r.ACK_LONG) == 1 and read(r.ACK_PEAK) == r.ACK_TIMEOUT_TICKS - 1
+    run("rx_dma_begin", "rx_dma_poll")
+    run("rx_background", "rx_idle")
+    assert not read(r.RESUME_DMA) and read(r.TX_READY) == 1
+    assert read(r.DONE) == 10 and read(r.PENDING) == 11
+    write(r.ACK, 10)
+    run("rx_publish", "rx_commit")
+    write(r.ACK, 9)
+    write(r.PULSE, r.ACK_TIMEOUT_TICKS - 0x100)
+    run("rx_publish", "rx_exit")
+    assert read(r.STATE) == r.NO_ACK
+    write(r.ACK, 11)
+    run("rx_publish", "rx_exit")
+    assert read(r.STATE) == r.BAD_ACK and read(r.DONE) == 10
 
 
 def verify_bootstrap(boot_words: list[int], container: bytes, stage_addr: int = DEFAULT_STAGE_ADDR) -> None:

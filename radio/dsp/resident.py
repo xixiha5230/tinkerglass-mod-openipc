@@ -16,12 +16,16 @@ from . import ldpc_fast as ldpc
 START = 35
 STOP = 0xFFFFFFFF
 RUNNING, STOPPED = 1, 2
-BAD_START, BAD_GRANT, BAD_KERNEL, BAD_SLICE, NO_CP, NO_ACK, NO_DMA = range(0x81, 0x88)
+BAD_START, BAD_GRANT, BAD_KERNEL, BAD_SLICE, NO_CP, NO_ACK, NO_DMA, BAD_ACK = range(0x81, 0x89)
 TILE = rate.INPUT * 8
 TILES = ingest.N3_Q3_RING_BYTES // TILE
 MAX_SLICES = 1 + (98 + layout.PAIRS_PER_SLICE - 1) // layout.PAIRS_PER_SLICE + 11 * 30 + 2
 MAX_BLOCKS = 300_000
 MAX_IDLE = 4096
+# A live M7 polls USB while the host drains a transfer. Its cycle counter
+# keeps advancing even when it cannot release the outbox. Bound that lease
+# separately from the frozen-heartbeat limit and the M7's 80 ms USB limit.
+ACK_TIMEOUT_TICKS = 40 * 416_000
 MAX_DMA_POLLS = 8192  # 16 issue packets per poll, never retry or consume a timed-out transfer
 MAX_BATCH = 3  # read credits per producer observation; private slices consume spare credits
 OUT, RESULT = 0x6C000, 0x6E000
@@ -60,8 +64,9 @@ HEADER_SKIPS = BASE + 12  # DSP-owned counter outside the three CP writes
 (KERNEL, SOURCE, MODE, LEFT, LAST_PULSE, IDLE, BACKLOG, HELD) = range(BASE + 0x50, BASE + 0x70, 4)
 PHY_COMMAND, ACK_WAIT = HELD + 4, HELD + 8
 CACHED, SAVES = ACK_WAIT + 4, ACK_WAIT + 8
-READY_COUNT, PACKED_SAVES, DMA_FENCE, RICH = range(BASE + 0x80, BASE + 0x90, 4)
-SLOTS = tuple(range(BASE + 0x90, BASE + 0xA8, 4))
+READY_COUNT, PACKED_SAVES, DMA_FENCE, ACK_SINCE = range(BASE + 0x80, BASE + 0x90, 4)
+SLOTS = (BASE + 0x90, BASE + 0x94)
+ACK_PEAK, ACK_LONG = BASE + 0x98, BASE + 0x9C
 PACKED, SLOT_ADDR, META_ADDR = range(BASE + 0xA8, BASE + 0xB4, 4)
 DMA_GRANT, DMA_LEFT = META_ADDR + 4, META_ADDR + 8
 TX_READY = DMA_LEFT + 4
@@ -79,8 +84,7 @@ BANK = (layout.N3_PHY_FRAME_SAMPLES + 63) & ~63
 SPLIT = 2 * BANK
 SECOND = 4 * layout.N3_PHY_FRAME_SAMPLES - SPLIT
 PACKED_LR_END = ldpc.N3F_LR + ldpc.N3F_ACTIVE_EDGES * (3 * 64)
-BANKS = (LOW, LOW + BANK, HIGH, HIGH + BANK, HIGH + 2 * BANK, PACKED_LR_END)
-assert len(BANKS) == len(SLOTS) and BANK == 16512
+assert BANK == 16512
 assert ldpc.N3F_WORK_END <= LOW and LOW + SPLIT <= layout.N3_PHY_SOFT_DMEM
 assert P + layout.N3_PHY_RESULT_BYTES <= HIGH and SECOND <= SPLIT
 assert PACKED_LR_END + BANK <= ldpc.N3F_Q  # only the packed LDPC body is linked
@@ -178,11 +182,9 @@ def _meta(a: ca.CevaAsm, *, save: bool, live: bool = False) -> None:
 def _resolve(a: ca.CevaAsm, *, save: bool) -> None:
     """Only assembler constants supply local addresses, never a mailbox word."""
     name = "save" if save else "load"
-    banks = BANKS
     from . import mrc
 
-    banks = mrc.BANKS
-    for i, (tag, bank) in enumerate(zip(SLOTS[: len(banks)], banks, strict=True)):
+    for i, (tag, bank) in enumerate(zip(SLOTS, mrc.BANKS, strict=True)):
         if save:
             a.label(f"rx_save_{i}")
             _copy(a, HELD, tag)
@@ -199,14 +201,14 @@ def _save(a: ca.CevaAsm) -> None:
     """Bound the wait for a private decoder without stalling acquisition."""
     from . import mrc
 
-    _zero(a, 7, "rx_resume")
+    _zero(a, 7, "rx_background")
     for i in range(len(mrc.BANKS)):
         _load(a, SLOTS[i], 4)
         _zero(a, 4, f"rx_save_{i}")
     a.label("rx_overflow")
     a.sub_imm(7, 6, 6)
     a.nop(5)
-    _negative(a, 6, "rx_resume")
+    _negative(a, 6, "rx_background")
     _increment(a, DROPS)
     _go(a, "rx_rearm")
     _resolve(a, save=True)
@@ -221,14 +223,12 @@ def _save(a: ca.CevaAsm) -> None:
 
 def _oldest(a: ca.CevaAsm) -> None:
     """Select by original OP33 sequence, independent of buffer size."""
-    # All six saved jobs precede the current ready sequence by < 2^31.
+    # Both saved jobs precede the current ready sequence by < 2^31.
     _load(a, READY_COUNT, 4)
     a.mov32_d(0, 9)
-    slots = SLOTS
     from . import mrc
 
-    slots = slots[: len(mrc.BANKS)]
-    for index, tag in enumerate(slots, 1):
+    for index, tag in enumerate(SLOTS, 1):
         skip = f"rx_next_tag_{index}"
         _load(a, tag, 5)
         _zero(a, 5, skip)
@@ -241,7 +241,7 @@ def _oldest(a: ca.CevaAsm) -> None:
         a.label(skip)
     _zero(a, 9, "rx_bad_kernel")
     _store(a, PENDING, 4)
-    for i in range(len(slots)):
+    for i in range(len(SLOTS)):
         a.cmp_eq_imm4(9, i + 1, pr=0)
         a.nop(2)
         a.br(f"rx_load_{i}", cc="pr0")
@@ -357,6 +357,7 @@ def _grant(a: ca.CevaAsm, owner: int = GRANT) -> None:
     _zero(a, 8, "rx_no_held")
     _load(a, PENDING, 5)
     _zero(a, 5, "rx_try_start")
+    a.label("rx_save_held")
     _zero(a, 4, "rx_no_held")
     _save(a)
 
@@ -437,6 +438,10 @@ def emit_dma_work(a: ca.CevaAsm) -> None:
     a.label("rx_dma_begin")
     _load(a, PENDING, 4)
     _zero(a, 4, "rx_dma_poll")
+    # A finished private result may coexist with a new acquisition while
+    # USB owns the previous result. Never run another slice on that result.
+    _load(a, TX_READY, 4)
+    _require_zero(a, 4, "rx_dma_poll")
     # Even the last authorized read can hide a private PHY slice. It has
     # already been issued. A zero balance still blocks the next transfer.
     _load(a, BACKLOG, 4)
@@ -670,6 +675,52 @@ def _charge_slice(a: ca.CevaAsm, owner: int = GRANT) -> None:
     a.label("rx_debited")
 
 
+def _wait_for_ack(a: ca.CevaAsm) -> None:
+    """Keep both completed results immutable and service the sample ring.
+
+    Only acquisition and the two existing snapshot slots may run until
+    the matching ACK. The old spin limit is a diagnostic counter now.
+    """
+    _negative(a, 7, "rx_bad_ack")
+    _load(a, ACK_WAIT, 4)
+    _zero(a, 4, "rx_ack_first")
+    _go(a, "rx_ack_clock")
+    a.label("rx_ack_first")
+    _copy(a, PULSE, ACK_SINCE)
+    a.label("rx_ack_clock")
+    _increment(a, ACK_WAIT)
+    a.mov32_d(MAX_IDLE, 5)
+    a.nop(5)
+    a.sub(4, 5, 4)
+    a.nop(5)
+    _zero(a, 4, "rx_ack_long")
+    _go(a, "rx_ack_elapsed")
+    a.label("rx_ack_long")
+    _increment(a, ACK_LONG)
+    a.label("rx_ack_elapsed")
+    _load(a, PULSE, 4)
+    _load(a, ACK_SINCE, 5)
+    a.sub(4, 5, 4)  # unsigned elapsed cycles, including DWT wrap
+    a.mov32_d(ACK_TIMEOUT_TICKS - 1, 5)
+    a.nop(5)
+    _negative(a, 4, "rx_no_ack")
+    a.sub(5, 4, 5)
+    a.nop(5)
+    _negative(a, 5, "rx_no_ack")
+    _load(a, ACK_PEAK, 5)
+    a.sub(5, 4, 5)
+    a.nop(5)
+    _negative(a, 5, "rx_ack_peak")
+    _go(a, "rx_ack_service")
+    a.label("rx_ack_peak")
+    _store(a, ACK_PEAK, 4)
+    a.label("rx_ack_service")
+    _load(a, BACKLOG, 7)
+    _zero(a, 7, "rx_idle")
+    _load(a, HELD, 4)
+    _go(a, "rx_save_held")
+
+
 def _decoder(a: ca.CevaAsm, owner: int = GRANT) -> None:
     a.label("rx_drain")
     _load(a, PENDING, 4)
@@ -691,14 +742,7 @@ def _decoder(a: ca.CevaAsm, owner: int = GRANT) -> None:
     a.nop(5)
     _zero(a, 7, "rx_commit")
     a.label("rx_wait_ack")
-    _negative(a, 7, "rx_no_ack")
-    _increment(a, ACK_WAIT)
-    a.mov32_d(MAX_IDLE, 5)
-    a.nop(5)
-    a.sub(4, 5, 4)
-    a.nop(5)
-    _zero(a, 4, "rx_no_ack")
-    _go(a, "rx_idle")
+    _wait_for_ack(a)
 
     a.label("rx_commit")
     _load(a, PENDING, 4)
@@ -741,7 +785,7 @@ def _decoder(a: ca.CevaAsm, owner: int = GRANT) -> None:
     _load(a, ACK, 6)
     a.sub(5, 6, 7)
     a.nop(5)
-    _negative(a, 7, "rx_no_ack")
+    _negative(a, 7, "rx_bad_ack")
     _set(a, LEFT, MAX_SLICES)
     _set(a, PHY_COMMAND, layout.PHY_START)
     _load(a, CACHED, 4)
@@ -761,6 +805,8 @@ def _decoder(a: ca.CevaAsm, owner: int = GRANT) -> None:
     a.label("rx_background")
     _load(a, PENDING, 4)
     _zero(a, 4, "rx_idle")
+    _load(a, TX_READY, 4)
+    _require_zero(a, 4, "rx_idle")
     a.label("rx_resume")
     _set(a, PHY_COMMAND, layout.PHY_RESUME)
     a.label("rx_slice")
@@ -880,6 +926,7 @@ def emit(a: ca.CevaAsm) -> None:
         ("rx_no_cp", NO_CP),
         ("rx_no_ack", NO_ACK),
         ("rx_no_dma", NO_DMA),
+        ("rx_bad_ack", BAD_ACK),
     ):
         a.label(name)
         _set(a, STATE, value)
