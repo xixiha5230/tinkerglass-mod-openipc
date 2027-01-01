@@ -39,11 +39,16 @@ checkout omx nitinbngowda/OpenN3Display d23dc573bb45285dc8d8bde23ec6eb4c4e02e671
 
 archive() {
     local url=$1 sha=$2 file=${1##*/}
-    if [[ ! -f "$file" ]]; then
-        curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' "$url" -o "$file.part"
-        mv "$file.part" "$file"
+    if [[ -f "$file" ]]; then
+        printf '%s  %s\n' "$sha" "$file" | shasum -a 256 -c -
+        return
     fi
-    printf '%s  %s\n' "$sha" "$file" | shasum -a 256 -c -
+    # Include transient TLS resets in the retries. An incomplete or
+    # mismatched response must never become a cached build input.
+    curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 180 \
+        --proto '=https' --proto-redir '=https' "$url" -o "$file.part"
+    printf '%s  %s\n' "$sha" "$file.part" | shasum -a 256 -c -
+    mv "$file.part" "$file"
 }
 
 archive https://ffmpeg.org/releases/ffmpeg-9.0.1.tar.xz \
