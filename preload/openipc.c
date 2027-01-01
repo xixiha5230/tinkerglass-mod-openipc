@@ -9,6 +9,7 @@
 #include <sys/system_properties.h>
 #include "tg.h"
 #include "tg_sym.h"
+#include "diagnostics.h"
 #include "aircraft.h"
 #include "channel.h"
 
@@ -153,7 +154,7 @@ static bool dialog(const struct openipc_request *r, enum openipc_result reply, e
         struct slot dismiss = retune ? (struct slot){controller, dismiss_tune} : empty;
         show(ctx, box_class, owner, NULL, detail, cancel, change, NULL,
              commit, dismiss, 1, 1, 0, NULL);
-        TG_LOG(host, TG_INFO, "OpenIPC switch prompt target=%s", retune ? "channel" : back ? "DJI" : "OpenIPC");
+        OPENIPC_INFO(host, "OpenIPC switch prompt target=%s", retune ? "channel" : back ? "DJI" : "OpenIPC");
         return true;
     }
     char message[160];
@@ -245,7 +246,7 @@ static void dismiss_tune(void *owner, void *box)
     (void)owner;
     (void)box;
     if (candidate.channel)
-        TG_LOG(host, TG_INFO, "OpenIPC channel cancelled ch=%u width=%u", candidate.channel, candidate.width);
+        OPENIPC_INFO(host, "OpenIPC channel cancelled ch=%u width=%u", candidate.channel, candidate.width);
     candidate = (struct openipc_input){0};
 }
 
@@ -292,7 +293,7 @@ static void commit_openipc(void *owner, void *box)
     };
     enum openipc_result result = rx && rx->request ? rx->request(&request) : OPENIPC_UNAVAILABLE;
     if (result != OPENIPC_ACCEPTED) notice(&request, result);
-    TG_LOG(host, TG_INFO, "OpenIPC selection ch=%u result=%d", result == OPENIPC_ACCEPTED && openipc_selected() ? openipc_selected_channel() : request.channel, result);
+    OPENIPC_INFO(host, "OpenIPC selection ch=%u result=%d", result == OPENIPC_ACCEPTED && openipc_selected() ? openipc_selected_channel() : request.channel, result);
 }
 
 /* The check mark is local to this picker. Preserve the actual DJI aircraft

@@ -37,12 +37,14 @@ int main(void)
     assert(!tune_saved(".") && !tune_store(".", 165));
     assert(!unlink(OPENIPC_CHANNEL_FILE) && !rename("original", OPENIPC_CHANNEL_FILE));
     assert(tune_saved(".") == 161);
+#if OPENIPC_DEBUG
     for (int i = 0; i < 3; ++i) openipc_summary(AT_FDCWD, "test.report", "%d\n", i);
     for (int i = 0; i < 2; ++i) {
         FILE *f = fopen(i ? "test.report.1" : "test.report", "r");
         assert(f && fgetc(f) == '2' - i && fgetc(f) == '\n' && fgetc(f) == EOF);
         fclose(f);
     }
+#endif
     struct viewer_state radio = {.enabled = 1, .menu = 42, .channel = 161, .worker = getpid(),
                                  .requested = 1, .input = INPUT_LISTENING};
     umask(0077);

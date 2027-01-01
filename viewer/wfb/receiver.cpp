@@ -177,6 +177,9 @@ extern "C" int openipc_wfb(const char *key, n3_wfb_meter *meter)
             if (!failed && !write_access_unit(data, length)) failed = true;
         });
 
+#if OPENIPC_DEBUG
+    if (meter) depacketizer.measure_assembly(meter->assembly);
+#endif
     av_log_set_level(AV_LOG_QUIET);
     if (!depacketizer.open()) {
         std::fprintf(stderr, "WFB_BRIDGE: FFmpeg RTP initialization failed\n");
@@ -234,10 +237,13 @@ extern "C" int openipc_wfb(const char *key, n3_wfb_meter *meter)
                 aggregator->submit({data, n, WFB_PACKET_DATA});
             });
         }
+        n3_wfb_update(meter, aggregator->count_p_frags, aggregator->count_p_frags_lost);
+#if OPENIPC_DEBUG
         const auto &video = depacketizer.stats();
-        n3_wfb_update(meter, aggregator->count_p_frags, aggregator->count_p_frags_lost,
+        n3_wfb_totals(meter, aggregator->count_p_frags, aggregator->count_p_frags_lost,
                       aggregator->count_p_fec_recovered, aggregator->count_p_lost,
                       video.packets, video.lost_packets, video.gaps);
+#endif
     }
     // Finish the last contiguous block before the viewer closes its pipe.
     if (!failed) {

@@ -8,7 +8,7 @@
 
 Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its own antennas and decodes 1080p HEVC in hardware. You can watch without an external Wi-Fi adapter or a computer.
 
-**[简体中文](README.zh-CN.md)** · **[Download v0.4.23](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.23)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
+**[简体中文](README.zh-CN.md)** · **[Download v0.4.24](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.24)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
 
 </div>
 
@@ -65,7 +65,7 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 ### Install and pair
 
-1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.23/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.23/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
+1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.24/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.24/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
 
 2. **Install in Tinkerglass.** Connect the N3 over USB. Open **Mods → Add or remove mods → Add Mod from ZIP file**. If the ZIP option is hidden, enable **More → Developer mode → Show and install untrusted mods** for this session. Select the ZIP, choose **Review**, keep any other mods you want, then **Install**. Wait for **Mods are running**.
 
@@ -125,6 +125,8 @@ The bitrate comes from HEVC data sent to the decoder. The quality bars reflect m
 
 **Find My Drone** uses the stock background recorder. It starts after two seconds of stable OpenIPC video. **This can replace your previous Find My Drone clip** even if you never start a manual recording.
 
+For the supported 1080p60 stream, OpenIPC requests 60 fps from the shared recorder when both recorders are idle. This fixes slow playback when the stock rate was 50 fps. The mod restores the previous rate after leaving OpenIPC once recording has stopped.
+
 **Record OSD** under **Tinkerglass → Mods → OpenIPC** controls both recorders. Recording continues while you use the menus in either mode. Starting or stopping a manual recording leaves Find My Drone running.
 
 - **On (default)** records the goggles screen, including the OSD and open menus.
@@ -139,6 +141,8 @@ After a brief reconnection, the player may show a duration longer than the lates
 </details>
 
 ## What has been tested
+
+**v0.4.24 pre-release builds** ran on an N3 with firmware **01.00.0900**, CH161, 20 MHz and 1080p60 HEVC. A manual recording contained 2,072 frames in 34.53 seconds. In Find My Drone playback, the recorded clock kept pace with the player. With the revised scheduler, median time from a complete picture entering the queue to decoder submission fell from 49.75 to 36.50 ms in Debug runs. This measures one stage of the video path. The release build also passed a separate live video and return-to-DJI check.
 
 **v0.4.23 pre-release builds** were tested on an N3 stationary bench. Both Record OSD settings were checked in Find My Drone playback. The manual microSD recording with Record OSD on included the goggles' OSD and menus. Cancelling a change to the band, frequency or width kept the same receiver and background recording running, including during a delayed settings write. After confirming a switch to CH157 and tuning back to CH161 at 20 MHz, live video and background recording resumed.
 
@@ -155,6 +159,8 @@ Earlier N3 builds received live video on the internal receiver while the stock i
 The CEVA DSP reads signal samples directly from the N3 receiver. The M7 streams results over internal USB to the A55 for error correction. [wfb-ng](https://github.com/svpcom/wfb-ng) and [FFmpeg](https://ffmpeg.org/) recover the video stream, then the N3 hardware decoder feeds the stock video layer beneath the menus.
 
 The [mod manifest](mod.json) uses schema 3 and targets [Tinkerglass SDK 1.10.0](https://github.com/tinkerglass-org/tinkerglass/tree/225afd69600212cc01c75268bb93a778d896824b) with `core.menu` and `core.display` 1.x.
+
+Run `bash build.sh` for a release build. For latency and frame delivery measurements, run `bash build.sh --debug` and use the separate package under `dist/debug/`. See [build modes](CONTRIBUTING.md#build-modes).
 
 [Follow a frame](docs/architecture.md#follow-a-frame) · [Build and contribute](CONTRIBUTING.md) · [Build checks](https://github.com/xixiha5230/tinkerglass-mod-openipc/actions/workflows/build.yml)
 

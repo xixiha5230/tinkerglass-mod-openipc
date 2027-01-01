@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #ifndef OPENIPC_REPORT_H
 #define OPENIPC_REPORT_H
+#include "build_mode.h"
+#if OPENIPC_DEBUG
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -30,4 +32,5 @@ static inline void openipc_summary(int dir, const char *name, const char *format
     }
     unlinkat(dir, tmp, 0);
 }
+#endif
 #endif

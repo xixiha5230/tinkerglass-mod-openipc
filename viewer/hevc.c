@@ -10,6 +10,7 @@
 #include "tg_view.h"
 #include "frame_clock.h"
 #include "report.h"
+#include "timing.h"
 extern void openipc_measure(uint64_t ms, uint64_t bytes, bool clean);
 #include <sys/stat.h>
 #include <dlfcn.h>
@@ -32,6 +33,10 @@ struct client {
     int menu, video;
     struct frame_clock clock;
     nir_live_t *input;
+#if OPENIPC_DEBUG
+    struct timing_histogram queue, pacing, submission;
+    uint64_t previous, slow;
+#endif
 };
 static volatile sig_atomic_t cancel;
 
@@ -88,7 +93,10 @@ static bool sample(struct client *c)
         uint32_t advanced = s.frames - c->last_scan.frames;
         if (c->scanned && advanced && advanced < UINT32_C(0x80000000))
             openipc_measure(now_us() / 1000, c->sent_bytes, c->graph.clean);
-        if (!c->scanned) c->first_scan = s;
+        if (c->scanned)
+            frame_clock_feedback(&c->clock, advanced, s.drops - c->last_scan.drops);
+        else
+            c->first_scan = s;
         c->scanned = true;
         c->last_scan = s;
         struct video_progress item = {now_us() / 1000, s.frames, (uint32_t)getpid()};
@@ -137,6 +145,9 @@ static int picture(void *context, const uint8_t *data, uint32_t size)
 {
     struct client *c = context;
     if (cancel) return -1;
+#if OPENIPC_DEBUG
+    uint64_t start = timing_us();
+#endif
 
     /* Avoid reading display diagnostics at camera rate after startup. */
     if (!c->scanned || now_us() >= c->next_sample) {
@@ -165,13 +176,24 @@ static int picture(void *context, const uint8_t *data, uint32_t size)
     }
     unsigned config = nir_hevc_config_bytes(data, size);
     if (!config || config >= size) { c->graph.reason = "format"; return -1; }
-    uint64_t due = frame_due(&c->clock, now_us(), c->input->queued_after);
+    uint64_t prepared = now_us();
+    uint64_t due = frame_due(&c->clock, prepared, c->input->queued_after);
     struct timespec wake = {(time_t)(due / 1000000), (long)(due % 1000000) * 1000};
     while (!cancel && clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &wake, NULL) == EINTR) {}
     if (!submit(c, data, size, OMX_BUFFERFLAG_ENDOFFRAME)) {
         c->graph.reason = cancel ? "cancel" : "submit";
         return -1;
     }
+#if OPENIPC_DEBUG
+    uint64_t end = timing_us(), queued = c->input->queued_at_us;
+    if (queued && start >= queued && end >= start) {
+        timing_add(&c->queue, start - queued);
+        timing_add(&c->pacing, due - prepared);
+        timing_add(&c->submission, end - queued);
+        if (c->previous && end > c->previous + 25000) ++c->slow;
+        c->previous = end;
+    }
+#endif
     ++c->sent;
     c->sent_bytes += size;
     return 0;
@@ -263,6 +285,17 @@ int n3_play_stream(int fd, int menu, bool (*notify)(bool))
     if (c.graph.api.Deinit()) { puts("NATIVE_CLOSE deinit"); result = 6; }
     c.graph.releasing = true;
     if (!unchanged(&c)) { c.graph.reason = "final-owner"; result = 6; }
+#if OPENIPC_DEBUG
+    openipc_summary(AT_FDCWD, "timing.report",
+                    "viewer=%d samples=%" PRIu64 " queue_p50_us=%" PRIu64 " queue_p95_us=%" PRIu64
+                    " pacing_p50_us=%" PRIu64 " pacing_p95_us=%" PRIu64
+                    " submit_p50_us=%" PRIu64 " submit_p95_us=%" PRIu64
+                    " submit_max_us=%" PRIu64 " gaps_gt25ms=%" PRIu64 "\n",
+                    getpid(), c.submission.count,
+                    timing_percentile(&c.queue, 50), timing_percentile(&c.queue, 95),
+                    timing_percentile(&c.pacing, 50), timing_percentile(&c.pacing, 95),
+                    timing_percentile(&c.submission, 50), timing_percentile(&c.submission, 95),
+                    c.submission.peak, c.slow);
     openipc_summary(AT_FDCWD, "video.report",
                     "viewer=%d rc=%d au=%u sent=%" PRIu64 " trimmed=%u peak=%u peak_bytes=%u"
                     " frames=%u dropped=%u error=%x input=%d cancel=%d reason=%s"
@@ -274,5 +307,6 @@ int n3_play_stream(int fd, int menu, bool (*notify)(bool))
                     rc, (int)cancel, c.graph.reason ? c.graph.reason : "none",
                     c.graph.clean, c.graph.fallback ? c.graph.fallback : "none", c.graph.blocked,
                     c.graph.fallback_node, c.graph.fallback_error, c.sent_bytes, c.clock.resets, c.clock.catchup, c.clock.max_hold);
+#endif
     return result;
 }

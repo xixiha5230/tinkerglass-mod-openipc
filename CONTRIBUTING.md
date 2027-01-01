@@ -21,6 +21,17 @@ Set `ANDROID_NDK_HOME` to your actual NDK directory if the SDK is installed else
 
 The outputs are `dist/tinkerglass-mod-zv300.zip` and `dist/SHA256SUMS`. Generated files stay under `build/` and `dist/`. Both directories are disposable. Leave them out of commits.
 
+### Build modes
+
+| Command | Output directory | Diagnostics |
+| --- | --- | --- |
+| `bash build.sh` or `bash build.sh --release` | `dist/` | Failure warnings only. No profiling clocks, histograms, or session report writes. |
+| `bash build.sh --debug` | `dist/debug/` | Adds a debug version suffix, informational logs and timing summaries for bench tests. |
+
+Both builds use the same compiler optimizations, radio images, frame scheduler and recorder settings. Debug uses a temporary source tree with a private copy of [build_mode.h](include/build_mode.h). The SDK, native archives and host fixtures all compile with that header. Release keeps the counters used for the live OSD, timeouts and recovery. There is no runtime logging switch.
+
+Keep per-packet and per-frame probes inside `#if OPENIPC_DEBUG`. Use `OPENIPC_INFO` for occasional menu diagnostics and keep side effects out of its arguments. The release build discards those arguments. The package test checks the manifest and both ELF files. Run `python3 test/package.py dist/debug/tinkerglass-mod-zv300.zip --debug` to verify a debug build explicitly.
+
 ### What gets built
 
 | Input | Build step |
@@ -43,7 +54,7 @@ Keep test data synthetic. Never commit pairing files, device reports, recordings
 
 ## Measure a stationary N3 session
 
-Use a cooled bench setup with the aircraft off. Back up any Find My Drone clip you need. The stock recorder can replace it after two seconds of reception. Start OpenIPC normally and select an N3 that already has an authorized ADB connection. The host sampler reads counters and exit summaries. It never sends keys, retunes the receiver or copies video.
+Use a cooled bench setup with the aircraft off. Back up any Find My Drone clip you need. The stock recorder can replace it after two seconds of reception. Start OpenIPC normally and select an N3 that already has an authorized ADB connection. The host sampler reads display counters in both modes. Install a debug build for additional session summaries. The sampler never sends keys, retunes the receiver or copies video.
 
 ```sh
 mkdir -p build/bench
@@ -60,7 +71,19 @@ For a 30-minute run, leave the selection untouched for the first 1,800 seconds. 
 - `windows` contains continuous live VIDEO0 observations for one menu, viewer, request and channel. Frame progress is a driver counter. Drop and repeat are independent counter deltas. A stalled interval means two adjacent samples had equal frame counts.
 - `breaks` marks gaps between measured windows. `not_ready_samples` counts explicit waiting states of the preceding viewer. `between_live_s` measures the separation of the live samples on either side. A menu handoff, an invalid read or a counter reset can also split a window.
 - `other_display` describes a different VIDEO0 owner after the viewer is disabled. Confirm the player in the UI. Intentional pauses count toward internal holds. A final frame held at the end is excluded.
-- `reports` includes changed summaries for identified viewers. These can cover time before the first sample. The initial summaries, unrelated workers and ambiguous PID reuse are excluded. A recorder's displayed duration alone cannot establish the age of every frame.
+- `reports` includes changed Debug summaries for identified viewers. These can cover time before the first sample. The initial summaries, unrelated workers and ambiguous PID reuse are excluded. A recorder's displayed duration alone cannot establish the age of every frame.
+
+Debug accumulates fixed-size histograms in memory. A normal exit writes aggregate results, including startup. Durations are in microseconds. Percentiles use the upper end of a 250 µs bucket, capped at the observed maximum. Ranks at or above 64 ms use the maximum. Avoid adding percentiles across stages.
+
+| Debug field prefix | Interval |
+| --- | --- |
+| `radio.age` | A55 job enqueue to ordered retirement, including time waiting for earlier jobs |
+| `wfb.assembly` | First accepted RTP fragment to a complete picture after WFB processing |
+| `timing.queue` | Picture enqueue to the start of the decoder consumer callback |
+| `timing.pacing` | Planned wait until the next submission deadline |
+| `timing.submit` | Picture enqueue through the decoder submission call, including queue and pacing |
+
+`timing.gaps_gt25ms` counts intervals over 25 ms between successful submissions. Measuring the camera, display scanout or optical latency requires separate observations.
 
 ## Verify a release
 
@@ -70,7 +93,7 @@ From the directory containing both downloaded files, replace the tag below with 
 shasum -a 256 -c SHA256SUMS
 gh attestation verify tinkerglass-mod-zv300.zip \
   --repo xixiha5230/tinkerglass-mod-openipc \
-  --source-ref refs/tags/v0.4.23 \
+  --source-ref refs/tags/v0.4.24 \
   --signer-workflow xixiha5230/tinkerglass-mod-openipc/.github/workflows/build.yml
 ```
 

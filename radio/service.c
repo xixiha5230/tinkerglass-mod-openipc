@@ -33,7 +33,10 @@ _Static_assert(sizeof images / sizeof *images == 5, "N3 radio firmware");
 static volatile int stop;
 static int session = -1, output = -1, notify = -1;
 static struct viewer_state chosen;
-static uint64_t first_data, final_at, restarting;
+static uint64_t restarting;
+#if OPENIPC_DEBUG
+static uint64_t first_data, final_at;
+#endif
 static int run_dir = -1;
 static unsigned rx_bandwidth = 20;
 static struct oi_transfer last;
@@ -108,6 +111,7 @@ static int emit(const uint8_t *payload, uint32_t length)
 
 static void report(const struct oi_transfer *p)
 {
+#if OPENIPC_DEBUG
     uint64_t now = session_ms();
     if (!first_data) {
         first_data = now;
@@ -119,6 +123,7 @@ static void report(const struct oi_transfer *p)
                             now - restarting, now - final_at, p->kind);
     }
     if (p->kind == OI_FINAL) final_at = now;
+#endif
     memcpy(&last, p, offsetof(struct oi_transfer, payload));
     uint8_t byte = 1;
     if (write(notify, &byte, 1) < 0 && errno != EAGAIN) stop = 1;
@@ -126,23 +131,30 @@ static void report(const struct oi_transfer *p)
 
 static int receive(void)
 {
-    first_data = 0;
     memset(&last, 0, offsetof(struct oi_transfer, payload));
+    struct oi_client client = {.active = active, .emit = emit, .progress = report};
+#if OPENIPC_DEBUG
+    first_data = 0;
     struct oi_metrics m = {0};
-    struct oi_client client = {active, emit, report, &m};
+    client.metrics = &m;
+#endif
     int rc = oi_receive("boot.bin", "rx.bin", chosen.channel, rx_bandwidth, &stop, &client);
+#if OPENIPC_DEBUG
     bool final = last.kind == OI_FINAL;
     openipc_summary(run_dir, "radio.report",
                     "viewer=%u ch=%u width=%u rc=%d ms=%" PRIu64 " found=%u omitted=%u gaps=%u"
                     " ldpc_fail=%" PRIu64 " invalid=%" PRIu64 " sent=%" PRIu64
                     " full=%" PRIu64 " queue_full=%" PRIu64 " peak=%u max_age_us=%" PRIu64
+                    " age_p50_us=%" PRIu64 " age_p95_us=%" PRIu64
                     " final=%d ap_status=%u dsp_state=%u blocks=%u done=%u valid=%u"
                     " ack_peak_ticks=%u ack_long=%u usb_peak_ticks=%u warm=%u\n",
                     chosen.worker, chosen.channel, rx_bandwidth, rc, first_data ? session_ms() - first_data : 0,
                     last.found, last.missing, last.gaps, m.failed, m.invalid, m.sent, m.full, m.queue_full,
-                    m.peak, m.max_age_us, final, last.status, last.receiver, last.blocks,
+                    m.peak, m.max_age_us, m.age_p50_us, m.age_p95_us,
+                    final, last.status, last.receiver, last.blocks,
                     last.done, last.valid, final ? last.ack_peak_ticks : 0, final ? last.ack_long : 0,
                     final ? last.usb_peak_ticks : 0, restarting != 0);
+#endif
     return rc;
 }
 
@@ -212,16 +224,20 @@ static int worker(void)
     close(output);
     output = -1;
     int result = supervise(fd[0], pid);
+#if OPENIPC_DEBUG
     struct viewer_state s;
     if (pread(session, &s, sizeof s, 0) == sizeof s)
         fprintf(stderr, "OpenIPC consumer input=%u ready=%u enabled=%u\n", s.input, s.ready, s.enabled);
+#endif
     close(fd[0]);
     /* A preflight refusal must leave a running factory receiver alone. */
     bool released = property("dji.sdrs_agent_service", "1") &&
                     property("init.svc.dji_sdrs_agent", "running");
     if (!released && property("dji.sdrs_agent_service", "0")) released = !radio_stock(1);
     bool healthy = tg_menu_healthy((int)chosen.menu);
+#if OPENIPC_DEBUG
     fprintf(stderr, "OpenIPC RX exit=%d stock=%d ui=%d\n", result, released, healthy);
+#endif
     return released && healthy ? result : 14;
 }
 

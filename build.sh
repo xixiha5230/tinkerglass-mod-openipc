@@ -4,6 +4,16 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export LC_ALL=C
+usage() { echo "Usage: bash build.sh [--release | --debug]"; }
+if (( $# == 0 )); then set -- --release; fi
+if (( $# > 1 )); then usage >&2; exit 2; fi
+case "$1" in
+    --release) mode=release ;;
+    --debug) mode=debug ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+esac
+echo "Building OpenIPC ($mode)"
 export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:?Set ANDROID_NDK_HOME to NDK r28c}}
 case "$(uname -s)" in
     Darwin) host=darwin-x86_64 ;;
@@ -20,18 +30,44 @@ fi
 python=${PYTHON:-python3}
 "$python" -c 'import numpy'
 bash scripts/deps.sh
-bash test/run.sh
-sdk=build/deps/tinkerglass
+sdk="$PWD/build/deps/tinkerglass"
 tg=(node "$sdk/bin/tg.js")
-"${tg[@]}" dev check --dir=. --firmware=01.00.0900 --strict
+root=$PWD
+mod="$root"
+work=$(mktemp -d "$root/build/pack.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+out="$root/dist"
+if [[ "$mode" == debug ]]; then
+    # One disposable source tree for the SDK, native archives and tests.
+    # Never edit the checkout's manifest, headers or release libraries.
+    out+=/debug
+    mod="$work/mod"
+    mkdir -p "$mod/build"
+    cp -R assets include preload radio scripts test viewer "$mod/"
+    ln -s "$root/build/deps" "$mod/build/deps"
+    "$python" - "$mod/mod.json" <<'PY'
+import json, sys
+from pathlib import Path
+manifest = json.loads(Path("mod.json").read_text())
+manifest["version"] += ".debug" if "+" in manifest["version"] else "+debug"
+Path(sys.argv[1]).write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+PY
+    printf '#pragma once\n#define OPENIPC_DEBUG 1\n' >"$mod/include/build_mode.h"
+fi
+(cd "$mod" && bash test/run.sh)
+"${tg[@]}" dev check --dir="$mod" --firmware=01.00.0900 --strict
 "$python" radio/firmware.py
 echo 'Building FFmpeg and libsodium (build/media.log)'
 bash scripts/media.sh >build/media.log 2>&1 || { tail -40 build/media.log >&2; exit 1; }
-bash scripts/native.sh
+if [[ "$mode" == debug ]]; then
+    ln -s "$root/build/media" "$mod/build/media"
+    ln -s "$root/build/radio" "$mod/build/radio"
+fi
+bash "$mod/scripts/native.sh"
 
 # Keep generated assets separate from the source tree and the SDK cache.
-assets=$(mktemp -d "$PWD/build/assets.XXXXXX")
-trap 'rm -rf "$assets"' EXIT
+assets="$work/assets"
+mkdir "$assets"
 cp build/radio/{ap,cp,l1c,boot,rx}.bin LICENSE "$assets/"
 of=build/deps/openofdm
 {
@@ -49,9 +85,13 @@ of=build/deps/openofdm
 } >"$assets/NOTICE"
 
 archive=tinkerglass-mod-zv300.zip
-"${tg[@]}" dev pack --dir=. --platform=zv300 --assets="$assets"
-"${tg[@]}" dev check --firmware=01.00.0900 --release="$sdk/out/$archive" --strict
-"$python" test/package.py "$sdk/out/$archive"
-mkdir -p dist
-cp "$sdk/out/$archive" "dist/$archive"
-(cd dist && shasum -a 256 "$archive" >SHA256SUMS && cat SHA256SUMS)
+(cd "$mod" && "${tg[@]}" dev pack --dir=. --platform=zv300 --assets="$assets")
+# The SDK has a shared output path. Publish only the bytes we verified.
+cp "$sdk/out/$archive" "$work/$archive"
+"${tg[@]}" dev check --firmware=01.00.0900 --release="$work/$archive" --strict
+"$python" test/package.py "$work/$archive" "--$mode"
+(cd "$work" && shasum -a 256 "$archive" >SHA256SUMS)
+mkdir -p "$out"
+mv "$work/$archive" "$work/SHA256SUMS" "$out/"
+cat "$out/SHA256SUMS"
+echo "$mode package: $out/$archive"

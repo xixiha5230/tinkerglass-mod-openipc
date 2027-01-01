@@ -15,6 +15,8 @@ for source in test/*.c; do
     set --
     if [[ "$name" = ht40 ]]; then
         set -- radio/phy/n3_phy_ldpc.c radio/ht40.c -lm -lz
+    elif [[ "$name" = worker ]]; then
+        set -- radio/phy/n3_phy_ldpc.c -lm -lz
     elif [[ "$name" = omx_graph ]]; then
         omx=build/deps/omx/device/pc-display
         if [[ ! -f "$omx/pc_omx.h" ]]; then
@@ -30,16 +32,16 @@ for source in test/*.c; do
     echo "ok  $name"
 done
 
-"${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror -Iviewer test/session_buffer.cpp -o "$out/session_buffer"
+"${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror -Iinclude -Iviewer test/session_buffer.cpp -o "$out/session_buffer"
 "$out/session_buffer"
 echo 'ok  session_buffer'
 
 # Host FFmpeg is optional. The Android build pins its own source release.
 if command -v pkg-config >/dev/null && pkg-config --exists 'libavformat >= 61' libavcodec libavutil; then
-    "${CC:-cc}" -std=c11 -Iviewer -c viewer/n3_live_au.c -o "$out/au.o"
+    "${CC:-cc}" -std=c11 -Iinclude -Iviewer -c viewer/n3_live_au.c -o "$out/au.o"
     # pkg-config expands to a series of compiler and linker flags.
     # shellcheck disable=SC2046
-    "${CXX:-c++}" -std=c++20 -pthread -Iviewer test/rtp.cpp "$out/au.o" \
+    "${CXX:-c++}" -std=c++20 -pthread -Iinclude -Iviewer test/rtp.cpp "$out/au.o" \
         $(pkg-config --cflags --libs libavformat libavcodec libavutil) -o "$out/rtp"
     "$out/rtp"
     echo 'ok  rtp'

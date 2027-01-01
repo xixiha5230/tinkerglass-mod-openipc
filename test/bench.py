@@ -50,6 +50,22 @@ class Bench(unittest.TestCase):
         with self.assertRaises(ValueError):
             bench.parse(RAW.replace("plane 5 -", "plane 4 -"))
 
+    def test_debug_timing(self):
+        line = ("timing viewer=32 samples=120 queue_p50_us=33249 queue_p95_us=40249 "
+                "pacing_p50_us=16749 pacing_p95_us=17749 submit_p50_us=51499 "
+                "submit_p95_us=63249 submit_max_us=89000 gaps_gt25ms=1 unknown=ignored\n")
+        raw = RAW.replace("extra=ignored", "assembly_p50_us=8249 assembly_p95_us=bad")
+        raw += ("radio viewer=32 ch=161 width=20 ms=2000 found=34 omitted=0 gaps=0 ldpc_fail=0 "
+                "invalid=0 sent=34 full=0 queue_full=0 peak=2 max_age_us=700 rc=0 final=0 warm=1 "
+                "age_p50_us=499 age_p95_us=700\n")
+        reports = bench.parse(raw + line)["reports"]
+        self.assertEqual(reports["wfb"]["assembly_p50_us"], 8249)
+        self.assertNotIn("assembly_p95_us", reports["wfb"])
+        self.assertEqual(reports["radio"]["age_p95_us"], 700)
+        self.assertEqual(reports["timing"]["submit_p50_us"], 51499)
+        self.assertNotIn("unknown", reports["timing"])
+        self.assertNotIn("timing", bench.parse(raw + line.replace("120", "?"))["reports"])
+
     def test_video_exit_diagnostics(self):
         line = ("video viewer=32 rc=0 au=701 sent=671 trimmed=30 frames=660 dropped=13 "
                 "error=8000101c input=-8 cancel=1 reason=selection clean=1 fallback=none "

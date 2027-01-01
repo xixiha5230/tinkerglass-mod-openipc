@@ -19,6 +19,10 @@ int main()
         last.assign(data, data + length);
         ++pictures;
     });
+#if OPENIPC_DEBUG
+    timing_histogram assembly{};
+    video.measure_assembly(assembly);
+#endif
     assert(video.open());
     auto send = [&](const Bytes &nal, bool marker) {
         auto packet = n3test::make_rtp(sequence++, timestamp, marker, nal);
@@ -34,7 +38,10 @@ int main()
     assert(pictures == 0);
     keyframe(); // sequence and timestamp wrap
     send(gop[4], true);
-    assert(pictures == 2 && !video.stats().gaps);
+    assert(pictures == 2);
+#if OPENIPC_DEBUG
+    assert(!video.stats().gaps);
+#endif
 
     // The sender sometimes wraps an unfragmented slice as a complete FU.
     // Require byte-for-byte equality with the usual single-NAL form.
@@ -57,7 +64,10 @@ int main()
     send(gop[2], false);
     send(gop[3], true);
     send(gop[4], true);
-    assert(pictures == 8 && video.stats().lost_packets == 1);
+    assert(pictures == 8);
+#if OPENIPC_DEBUG
+    assert(video.stats().lost_packets == 1);
+#endif
     keyframe();
     assert(pictures == 9);
     ++source;
@@ -85,4 +95,7 @@ int main()
         assert(pictures == before + 2);
     }
     assert(video.stats().access_units == pictures);
+#if OPENIPC_DEBUG
+    assert(assembly.count == pictures);
+#endif
 }

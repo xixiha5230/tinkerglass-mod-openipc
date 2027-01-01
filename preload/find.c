@@ -5,6 +5,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include "tg_sym.h"
+#include "diagnostics.h"
 #include "find.h"
 #include "find_gate.h"
 #include "playback.h"
@@ -29,8 +30,10 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct find_input latest;
 static struct find_lease lease;
 static unsigned stops;
+#if OPENIPC_DEBUG
 static uint64_t observed_viewer;
 static int observed_state;
+#endif
 
 void openipc_find_prepare(const tg_host *host)
 {
@@ -75,15 +78,19 @@ static int request_stop(void *manager, uintptr_t caller)
     s.state = state;
     s.playback = s.playback || openipc_playback_ticket();
     bool retain = find_live_source(&lease, s, check);
+#if OPENIPC_DEBUG
     bool released = !retain && lease.owned && lease.manager == s.manager;
+#endif
     if (!retain) {
         ++stops;
         find_release_to_stock(&lease, s.manager);
     }
     pthread_mutex_unlock(&lock);
+#if OPENIPC_DEBUG
     if (released)
-        TG_LOG(bg.host, TG_INFO, "OpenIPC Find My Drone handed back periodic=%d age_ms=%llu",
+        OPENIPC_INFO(bg.host, "OpenIPC Find My Drone handed back periodic=%d age_ms=%llu",
                check, (unsigned long long)(s.now - s.picture));
+#endif
     return retain ? 0 : bg.stop(manager);
 }
 
@@ -111,11 +118,13 @@ void openipc_find_step(struct meter_sample sample, bool allowed)
         .clean = sample.clean, .permitted = allowed, .live = openipc_record_live(),
         .playback = openipc_playback_ticket() != 0
     };
+#if OPENIPC_DEBUG
     if (s.permitted && (observed_viewer != s.viewer || observed_state != state)) {
         observed_viewer = s.viewer;
         observed_state = state;
-        TG_LOG(bg.host, TG_INFO, "OpenIPC Find My Drone state=%d source=%d", state, s.stream);
+        OPENIPC_INFO(bg.host, "OpenIPC Find My Drone state=%d source=%d", state, s.stream);
     }
+#endif
     pthread_mutex_lock(&lock);
     latest = s;
     enum find_command command = find_step(&lease, s);
@@ -133,7 +142,7 @@ void openipc_find_step(struct meter_sample sample, bool allowed)
     else if (command == FIND_BEGIN) find_ack(&lease, s, command, -1);
     pthread_mutex_unlock(&lock);
     if (!retry || !rc)
-        TG_LOG(bg.host, rc ? TG_WARN : TG_INFO, "OpenIPC Find My Drone %s result=%d state=%d",
+        OPENIPC_RESULT(bg.host, !rc, "OpenIPC Find My Drone %s result=%d state=%d",
                command == FIND_BEGIN ? "start" : "stop", rc,
                manager == *bg.instance ? bg.state(manager, BG_RECORD) : REC_UNKNOWN);
 }

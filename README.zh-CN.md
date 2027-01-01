@@ -8,7 +8,7 @@
 
 在原厂「选择机型」里选 OpenIPC，N3 就能用自带天线接收 WFB-ng 图传，硬件解码 1080p HEVC。无需外接网卡，也不用电脑转发视频。
 
-**[English](README.md)** · **[下载 v0.4.23](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.23)** · [首次出画](#首次出画) · [接收参数](#接收参数)
+**[English](README.md)** · **[下载 v0.4.24](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.24)** · [首次出画](#首次出画) · [接收参数](#接收参数)
 
 </div>
 
@@ -65,7 +65,7 @@
 
 ### 安装与配对
 
-1. **下载模组。** 获取 [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.23/tinkerglass-mod-zv300.zip) 和 [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.23/SHA256SUMS)，[核对校验值与构建来源](CONTRIBUTING.md#verify-a-release)。保留 ZIP 原样，无需解压。
+1. **下载模组。** 获取 [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.24/tinkerglass-mod-zv300.zip) 和 [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.24/SHA256SUMS)，[核对校验值与构建来源](CONTRIBUTING.md#verify-a-release)。保留 ZIP 原样，无需解压。
 
 2. **用 Tinkerglass 安装。** 通过 USB 连接 N3，进入 **Mods → Add or remove mods → Add Mod from ZIP file**。若看不到 ZIP 入口，在 **More → Developer mode** 勾选 **Show and install untrusted mods**，仅对本次会话生效。选中 ZIP，点 **Review** 核对变更，保留其他需要的模组，再点 **Install**，等待显示 **Mods are running**。
 
@@ -125,6 +125,8 @@
 
 **找飞机视频**使用 DJI 原厂后台录像。OpenIPC 收到稳定图传 2 秒后，眼镜会自动开始录制。**即使没有手动录像，也可能替换上一次的找飞机片段。**
 
+在支持的 1080p60 图传下，OpenIPC 会等两种录像都空闲后，把共用录像器设为 60 fps，修复原厂 50 fps 设置导致回放变慢的问题。退出 OpenIPC 后，等录像停止再恢复原帧率。
+
 手动录像和找飞机视频共用 **Tinkerglass → Mods → OpenIPC → Record OSD** 这一个开关。打开、操作或关闭菜单都不会停录，手动开停普通录像也不会打断后台录像。
 
 - **开（默认）** 录下眼镜画面，包含眼镜端 OSD 和打开的菜单。
@@ -139,6 +141,8 @@
 </details>
 
 ## 实际验证到了哪一步？
+
+**v0.4.24 发布前测试版**在 N3 静止台架上使用固件 **01.00.0900**、CH161、20 MHz 和 1080p60 HEVC。手动录像共 2,072 帧，时长 34.53 秒。「找飞机视频」回放时，画面里的时钟与播放进度同步。调整调度后，诊断版从完整画面入队到提交解码的耗时中位数从 49.75 ms 降至 36.50 ms。这是眼镜内部一个环节的测量结果。普通构建另行验证了直播和切回 DJI。
 
 **v0.4.23 发布前测试版**在 N3 静止台架上验证了「找飞机视频」的两档 Record OSD。开启后，手动录到 microSD 卡的视频也包含眼镜端 OSD 和菜单。取消频段、频率或带宽修改时，接收进程保持不变，后台录像持续运行，延迟写入配置时也通过了这项检查。确认切到 CH157 后，调回 CH161、20 MHz，直播和后台录像自动恢复。
 
@@ -155,6 +159,8 @@
 CEVA DSP 直接读取 N3 接收链路的采样数据。M7 通过内部 USB 把处理结果送到 A55 纠错。[wfb-ng](https://github.com/svpcom/wfb-ng) 和 [FFmpeg](https://ffmpeg.org/) 还原视频流，再由 N3 硬件解码，画面显示在原厂菜单下方的视频层。
 
 [模组清单](mod.json)采用 Schema 3，适配 [Tinkerglass SDK 1.10.0](https://github.com/tinkerglass-org/tinkerglass/tree/225afd69600212cc01c75268bb93a778d896824b)，依赖 `core.menu` 和 `core.display` 1.x。
+
+本地运行 `bash build.sh` 默认构建正式包。需要采集延迟和掉帧数据时，运行 `bash build.sh --debug`，诊断包单独输出到 `dist/debug/`。[构建模式说明](CONTRIBUTING.md#build-modes)
 
 [跟随一帧视频看架构](docs/architecture.md#follow-a-frame) · [构建与贡献](CONTRIBUTING.md) · [自动构建](https://github.com/xixiha5230/tinkerglass-mod-openipc/actions/workflows/build.yml)
 

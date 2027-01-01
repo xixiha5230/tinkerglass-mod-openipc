@@ -42,6 +42,12 @@ RXDFE sample ring → CEVA DSP → M7 → internal USB → A55
 | [RTP](../viewer/wfb/ffmpeg_rtp.h) | FFmpeg receives in-memory RTP through custom AVIO. A complete random-access picture establishes the HEVC parameters. A damaged picture is discarded. |
 | [Decoder](../viewer/hevc.c) | [n3_live_au.c](../viewer/n3_live_au.c) bounds the input queue and trims to a verified random-access picture under pressure. The stock OMX splitter routes decoded NV12 to the display and the clean media channel. The codec's optional debug callbacks discard dump requests. |
 
+### Pacing the decoder
+
+The [frame clock](../viewer/frame_clock.h) schedules decoder submissions at 60 Hz. With one more complete picture queued it shortens the current wait by up to 30 µs. With two queued it shortens the wait by up to 500 µs. The existing immediate catch-up path handles larger backlogs. With no surplus, the nominal cadence and gap handling stay in effect.
+
+The viewer reuses the existing VIDEO0 frame and drop counters. If the display reports a drop and the queue has a spare picture, a single 2 ms adjustment can move the next submission away from the refresh boundary. A 60-frame cooldown limits these adjustments. Stale feedback expires at the next sample. The scheduler preserves submission order and leaves the queue's existing overload policy in place.
+
 ### Why the two widths differ
 
 For **HT20**, ANT2 and ANT3 observe the same channel. CEVA combines the branches, demaps the frame and transfers soft decisions to two A55 decoding workers. For **HT40**, the front end tunes two adjacent halves. CEVA preserves both projections for the [wide-channel decoder](../radio/ht40.c) and the A55 uses three workers. HT40 trades receive diversity for bandwidth. A successful build verifies the image and transfer layout. Measuring receiver performance requires hardware.
@@ -64,7 +70,7 @@ The original 4,096-loop threshold now increments `ack_long`. A separate limit of
 
 After a validated final report for `NO_ACK` or a stalled sample ring, [service.c](../radio/service.c) can restart the DSP once per minute without closing the WFB pipe or video session. It first drains the decoder workers and releases the USB transfers. The selected viewer and receiver session must still match. Cancellation, malformed transfers, USB failure and unsuccessful recovery retain the full supervisor path.
 
-`radio.report` records peak ACK and USB waits in ticks and whether this reception used the recovery path. `recovery.report` measures time from the restart and from the previous final report to the first transfer. Kind 1 is a receiver packet and kind 2 is a progress message. Neither timing measures when a new frame reached the screen.
+In a [Debug build](../CONTRIBUTING.md#build-modes), `radio.report` records peak ACK and USB waits in ticks and whether this reception used the recovery path. `recovery.report` measures time from the restart and from the previous final report to the first transfer. Kind 1 is a receiver packet and kind 2 is a progress message. Neither timing measures when a new frame reached the screen. Release retains the same recovery decisions and watchdog deadlines with the profiling and report writers compiled out.
 
 ## Hardware and storage boundaries
 
@@ -74,11 +80,13 @@ The supervisor allows 45 seconds for startup, then requires worker progress with
 
 | Location managed by Tinkerglass | Contents |
 | --- | --- |
-| Mod configuration | `openipc.conf` with channel group, primary channel and width. An older `rx.channel` setting can be migrated. |
+| Mod configuration | `openipc.conf` with channel group, primary channel, width and Record OSD. An older `rx.channel` setting can be migrated. |
 | Mod data directory | The SDK uploads `gs.import`. [key_import.h](../preload/key_import.h) validates the pairing file before installing `gs.key`. The directory mode is 0700 and the final file mode is 0600. |
-| Mod run directory | `viewer.state`, `rf.lock` and bounded summaries for session, receiver, recovery, WFB and video. Each summary keeps one preceding copy. No receiver sample snapshots, pairing files or video are logged by these summaries. |
+| Mod run directory | `viewer.state` and `rf.lock`. Debug builds also write bounded session, receiver, recovery, WFB, video and timing summaries. Each summary keeps one preceding copy. No receiver sample snapshots, pairing files or video are logged by these summaries. |
 
 ## Native recording and playback
+
+The N3 live viewer schedules 60 pictures per second. While both stock recorders are idle, [recorder.c](../preload/recorder.c) saves their current rates, requests `60000/1000` from the shared encoder and reads back both IDs. It sets ID 1 separately only if it did not follow ID 0. This keeps manual and Find My Drone playback aligned with 60 fps input even when DJI previously used 50 fps. On exit, the observer restores the saved fractions once both recorders are idle and leaves newer DJI rate selections alone. [record_rate.h](../preload/record_rate.h) describes the frame-rate field for firmware 01.00.0900.
 
 [omx_graph.c](../viewer/omx_graph.c) follows the two outputs in the N3 liveview configuration. The VC8000D and the input of the native splitter use the same 2048-byte stride for 1920×1080 NV12. Port 1 feeds the renderer. Port 2 runs through DJI's lazy 2D copy to the local media channel used by the recorder. The UI is composed downstream on a separate plane. No video frames pass through the menu process. If the extra graph cannot start, the viewer releases its components and tries the direct display graph once. Display-only sessions cannot replace a Find My Drone clip.
 

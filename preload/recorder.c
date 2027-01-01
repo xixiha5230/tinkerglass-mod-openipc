@@ -9,10 +9,12 @@
 #include "aircraft.h"
 #include "storage.h"
 #include "record_gate.h"
+#include "record_rate.h"
 #include "meter.h"
 #include "recorder.h"
 #include "session.h"
 #include "tg_sym.h"
+#include "diagnostics.h"
 
 #define API __attribute__((visibility("default")))
 static struct {
@@ -23,6 +25,8 @@ static struct {
     int (*id)(void *), (*state)(void *), (*start)(void *), (*stop)(void *), (*source)(int *);
     void **service;
     bool (*route)(void *, int, bool);
+    unsigned char (*initialized)(void *);
+    rec_param_fn get, set;
     bool supported;
 } native;
 static atomic_int button, intent;
@@ -36,6 +40,11 @@ static struct {
     int active, original;
     bool restore;
 } route;
+static struct {
+    void *handle;
+    struct rec_rate original[2];
+    unsigned restore;
+} rate;
 static enum stock_target destination;
 
 bool openipc_record_live(void) { return atomic_load(&frames); }
@@ -95,6 +104,9 @@ void openipc_record_prepare(const tg_host *host)
     native.source = tg_sym("media_service_get_stream_type");
     native.service = tg_sym("_ZN19MediaServiceManager9mInstanceE");
     native.route = tg_sym("_ZN19MediaServiceManager26setStreamTypeSynchronouslyEib");
+    native.initialized = tg_sym("_ZN13RecordManager12getInitStateEv");
+    native.get = tg_sym("media_recorder_get_param");
+    native.set = tg_sym("media_recorder_set_param");
     native.binder = tg_sym("_ZN17MediaBinderHandle9mInstanceE");
     native.media = tg_sym("_ZN17MediaBinderHandle9getHandleEv");
     native.volumes = tg_sym("media_binder_stoGetAllDevInfo");
@@ -114,6 +126,53 @@ void openipc_record_prepare(const tg_host *host)
     if (!native.supported) TG_LOG(host, TG_WARN, "OpenIPC stock recorder unavailable");
 }
 
+/* The observer only calls this with both recorders idle. NormalRecord
+ * owns the graph. Set its clock explicitly even if the client's cached
+ * rate is already 60. Only write ID 1 if it did not follow the owner. */
+static void recorder_rate(bool enter)
+{
+    const struct rec_rate video = {60000, 1000};
+    void *rm = *native.instance, *handle = NULL;
+    if (!rm || !native.initialized || !native.get || !native.set ||
+        !native.initialized(rm) || native.id(rm) != NORMAL_RECORD) return;
+    memcpy(&handle, (const char *)rm + 0x18, sizeof handle);
+    if (!handle) return;
+    if (rate.handle != handle) {
+        rate.handle = handle;
+        rate.restore = 0;
+    }
+    struct rec_rate before[2];
+    for (unsigned i = 0; i < 2; ++i) {
+        if (!rec_read_rate(native.get, handle, i, &before[i])) {
+            TG_LOG(native.host, TG_WARN, "OpenIPC recorder fps unavailable id=%u", i);
+            return;
+        }
+        if (enter && !(rate.restore & (1u << i))) rate.original[i] = before[i];
+    }
+    for (unsigned i = 0; i < 2; ++i) {
+        unsigned bit = 1u << i;
+        struct rec_rate current = before[i], target = enter ? video : rate.original[i];
+        if (!enter && !(rate.restore & bit)) continue;
+        if (i && !rec_read_rate(native.get, handle, i, &current)) continue;
+        if (enter && i && rec_same_rate(current, video)) continue;
+        /* Do not undo a newer setting made by the stock client. */
+        if (!enter && !rec_same_rate(current, video)) {
+            rate.restore &= ~bit;
+            continue;
+        }
+        if (rm != *native.instance || !openipc_record_idle()) return;
+        int rc = rec_write_rate(native.set, handle, i, target);
+        if (enter && !rc) rate.restore |= bit;
+        struct rec_rate after = {0};
+        bool ok = rec_read_rate(native.get, handle, i, &after) && rec_same_rate(after, target);
+        if (rc || !ok)
+            TG_LOG(native.host, TG_WARN, "OpenIPC recorder rate check failed id=%u result=%d", i, rc);
+        OPENIPC_INFO(native.host, "OpenIPC recorder fps id=%u %u/%u -> %u/%u requested=%u/%u result=%d",
+                     i, current.num, current.den, after.num, after.den, target.num, target.den, rc);
+        if (!enter && ok) rate.restore &= ~bit;
+    }
+}
+
 /* Both recorder IDs share one input. Keep their active source until
  * both are idle. Remember DJI's original source across live setting
  * changes and never write the wearer's saved DJI preference. */
@@ -122,8 +181,8 @@ void openipc_record_route(uint64_t viewer, bool fresh, int target)
     if (!native.supported) return;
     if (!viewer) {
         route.viewer = 0;
-        if (!route.restore) return;
-        target = route.original;
+        if (!route.restore && !rate.restore) return;
+        target = route.restore ? route.original : route.active;
     } else if (!fresh || (route.viewer == viewer && route.active == target && stream == target)) {
         return;
     }
@@ -133,6 +192,7 @@ void openipc_record_route(uint64_t viewer, bool fresh, int target)
     if (!rec_valid_source(target) || now < route.retry) return;
     int from = -1;
     if (native.source(&from) || !rec_valid_source(from)) return;
+    if (!viewer && !route.restore) target = from;
     if (from != target) {
         void *ms = native.service ? *native.service : NULL;
         if (!ms || !native.route) return;
@@ -143,12 +203,17 @@ void openipc_record_route(uint64_t viewer, bool fresh, int target)
         }
         native.route(ms, target, false);
         if (native.source(&stream)) stream = -1;
-        TG_LOG(native.host, stream == target ? TG_INFO : TG_WARN,
+        OPENIPC_RESULT(native.host, stream == target,
                "OpenIPC recorder source %d -> %d requested=%d", from, stream, target);
         if (stream != target) return;
     }
     stream = route.active = target;
     if (target == route.original) route.restore = false;
+    recorder_rate(viewer != 0);
+    if (!viewer && rate.restore) {
+        route.retry = now + 1000;
+        return;
+    }
     route.viewer = viewer;
     route.retry = 0;
     refresh = 0;
@@ -203,7 +268,7 @@ void openipc_record_step(uint64_t picture, uint64_t since)
             rc = native.stop(rm);
         }
         if (!lease.retry || !rc)
-            TG_LOG(native.host, rc ? TG_WARN : TG_INFO, "OpenIPC recorder %s result=%d source=%d",
+            OPENIPC_RESULT(native.host, !rc, "OpenIPC recorder %s result=%d source=%d",
                    action == REC_BEGIN ? "start" : "stop", rc, stream);
         rec_ack(&lease, s.manager, action, rc, session_ms());
         s.state = rm == *native.instance ? native.state(rm) : REC_UNKNOWN;
@@ -216,12 +281,14 @@ void openipc_record_step(uint64_t picture, uint64_t since)
 void openipc_record_end(void)
 {
     uint64_t deadline = session_ms() + 6500;
-    while (lease.owned && session_ms() < deadline) {
+    while ((lease.owned || route.restore || rate.restore) && session_ms() < deadline) {
         openipc_record_step(0, 0);
-        if (lease.owned) usleep(125000);
+        openipc_record_route(0, false, -1);
+        if (lease.owned || route.restore || rate.restore) usleep(125000);
     }
-    openipc_record_route(0, false, -1);
+    route.viewer = 0;
     if (lease.owned) TG_LOG(native.host, TG_WARN, "OpenIPC recorder stop unconfirmed");
+    if (rate.restore) TG_LOG(native.host, TG_WARN, "OpenIPC recorder fps restore unconfirmed");
     atomic_store(&button, REC_UNAVAILABLE);
 }
 

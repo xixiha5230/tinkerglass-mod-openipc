@@ -68,7 +68,9 @@ static int transfer(int fd, const struct oi_client *client, unsigned abi)
     uint32_t number = 0;
     unsigned slot = 0;
     uint64_t last = oi_ms(), next = last, report = last, ending = 0;
+#if OPENIPC_DEBUG
     uint64_t emitted = 0, dropped = 0;
+#endif
     for (;;) {
         uint64_t now = oi_ms();
         if (now - last > 1300 || (ending && now - ending > 600)) return -3;
@@ -99,8 +101,10 @@ static int transfer(int fd, const struct oi_client *client, unsigned abi)
             report = last + 1000;
         }
         if (p->kind == OI_FINAL) {
+#if OPENIPC_DEBUG
             fprintf(stderr, "OpenIPC radio end status=%u sent=%llu full=%llu\n", p->status,
                     (unsigned long long)emitted, (unsigned long long)dropped);
+#endif
             return ending && p->status == OI_FINISHED ? 0 : OI_UNEXPECTED_END;
         }
         if (p->kind == OI_PACKET && !ending) {
@@ -113,9 +117,11 @@ static int transfer(int fd, const struct oi_client *client, unsigned abi)
             } else
             ret = soft_submit(&decoder, p->payload, p->length);
             if (ret < 0) return -11;
+#if OPENIPC_DEBUG
             if (ret) ++emitted;
             else ++dropped;
             client->metrics->queue_full = dropped;
+#endif
         }
         if (submit(fd, i, bytes)) return -12;
     }
@@ -143,15 +149,19 @@ int oi_receive(const char *boot, const char *dsp, unsigned channel, unsigned wid
                 rc = transfer(g_s2.fd, client, abi);
                 /* Only a fully drained decoder can be reused on a DSP restart. */
                 if (soft_finish(&decoder)) rc = -23;
+#if OPENIPC_DEBUG
                 client->metrics->sent = decoder.decoded;
                 client->metrics->full = decoder.pressure;
                 client->metrics->failed = decoder.ldpc_failed;
                 client->metrics->invalid = decoder.invalid;
                 client->metrics->peak = decoder.peak;
-                client->metrics->max_age_us = decoder.max_age_us;
+                client->metrics->max_age_us = decoder.age.peak;
+                client->metrics->age_p50_us = timing_percentile(&decoder.age, 50);
+                client->metrics->age_p95_us = timing_percentile(&decoder.age, 95);
                 fprintf(stderr, "OpenIPC LDPC passed=%llu failed=%llu invalid=%llu full=%llu queue=%u\n",
                         (unsigned long long)decoder.decoded, (unsigned long long)decoder.ldpc_failed,
                         (unsigned long long)decoder.invalid, (unsigned long long)decoder.pressure, decoder.peak);
+#endif
             }
         }
     }

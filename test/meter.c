@@ -49,13 +49,19 @@ int main(void)
     s.kbps = METER_MAX_KBPS + 1;
     assert(!meter_value(s, base, base + 1722));
     struct n3_wfb_meter counter = {0};
-    n3_wfb_update(&counter, UINT32_MAX - 30, UINT32_MAX - 4, UINT32_MAX, 0, 20, 3, 2);
+    n3_wfb_update(&counter, UINT32_MAX - 30, UINT32_MAX - 4);
     uint64_t old = counter.snapshot;
-    n3_wfb_update(&counter, 69, 0, 3, 1, 25, 4, 3);
+    n3_wfb_update(&counter, 69, 0);
+#if OPENIPC_DEBUG
+    n3_wfb_totals(&counter, UINT32_MAX - 30, UINT32_MAX - 4, UINT32_MAX, 0, 20, 3, 2);
+    n3_wfb_totals(&counter, 69, 0, 3, 1, 25, 4, 3);
     assert(counter.fragments == (UINT64_C(1) << 32) + 69);
     assert(counter.missing == (UINT64_C(1) << 32));
     assert(counter.repaired == (UINT64_C(1) << 32) + 3);
     assert(counter.unrepaired == 1 && counter.rtp == 25 && counter.lost == 4 && counter.gaps == 3);
+#else
+    _Static_assert(sizeof counter == sizeof counter.snapshot, "release OSD only");
+#endif
     assert(openipc_quality(old, counter.snapshot) == 55);
     assert(openipc_quality(0, n3_wfb_pack(700,0)) == 100);
     assert(openipc_quality(0, n3_wfb_pack(700,7)) == 80);

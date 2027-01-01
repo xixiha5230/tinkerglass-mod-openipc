@@ -13,6 +13,7 @@
 #include <time.h>
 #include "tg.h"
 #include "tg_sym.h"
+#include "diagnostics.h"
 #include "tg_request.h"
 #include "tg_status.h"
 #include "aircraft.h"
@@ -209,7 +210,7 @@ bool openipc_retune(struct openipc_input target)
     atomic_store(&applied_revision, atomic_load(&config_revision));
     /* One word prevents an observer from combining two separate edits. */
     atomic_store(&writer.next, tune_word(target));
-    TG_LOG(host, TG_INFO, "OpenIPC channel confirmed ch=%u width=%u", channel, width);
+    OPENIPC_INFO(host, "OpenIPC channel confirmed ch=%u width=%u", channel, width);
     return true;
 }
 
@@ -232,7 +233,7 @@ static void apply_config(struct input_change c, bool receiving)
             atomic_store(&writer.next, tune_restore(current, c.input));
         } else {
             if (!change_input(c.input)) return;
-            TG_LOG(host, TG_INFO, "OpenIPC channel confirmed ch=%u width=%u", channel, width);
+            OPENIPC_INFO(host, "OpenIPC channel confirmed ch=%u width=%u", channel, width);
         }
     }
     atomic_store(&applied_revision, c.revision);
@@ -291,7 +292,7 @@ static void apply_phase(void *generation)
             bool ready = action == RETURN_COMMIT;
             leave();
             atomic_store(&returning, 0);
-            TG_LOG(host, ready ? TG_INFO : TG_WARN, "OpenIPC DJI return ready=%d elapsed_ms=%llu",
+            OPENIPC_RESULT(host, ready, "OpenIPC DJI return ready=%d elapsed_ms=%llu",
                    ready, (unsigned long long)(now - handoff));
             openipc_finish_return(ready);
         }

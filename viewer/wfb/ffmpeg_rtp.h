@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <new>
+#include "timing.h"
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/intreadwrite.h>
@@ -19,7 +20,9 @@ namespace n3wf {
 using AccessUnitCallback = std::function<void(const uint8_t *, size_t, uint32_t)>;
 
 struct HevcRtpStats {
+#if OPENIPC_DEBUG
     uint64_t packets = 0, gaps = 0, lost_packets = 0;
+#endif
     uint64_t access_units = 0;
 };
 
@@ -137,6 +140,10 @@ class FFmpegVideo {
     bool have_seq_ = false, damaged_ = false, active_ = false;
     bool prefix_ = false, key_ = false;
     bool can_reopen_ = false;
+#if OPENIPC_DEBUG
+    timing_histogram *assembly_ = nullptr;
+    uint64_t first_us_ = 0;
+#endif
     static constexpr size_t limit = 1024u * 1024u;
 
     // This OpenIPC sender sometimes wraps a single TRAIL slice at its
@@ -196,12 +203,20 @@ class FFmpegVideo {
             can_reopen_ = true;
         }
         ++stats_.access_units;
+#if OPENIPC_DEBUG
+        uint64_t end = timing_us();
+        if (assembly_ && first_us_ && end >= first_us_)
+            timing_add(assembly_, end - first_us_);
+#endif
         output_(au_.data(), au_.size(), timestamp_);
         clear();
     }
 
 public:
     explicit FFmpegVideo(AccessUnitCallback cb) : output_(std::move(cb)) {}
+#if OPENIPC_DEBUG
+    void measure_assembly(timing_histogram &out) { assembly_ = &out; }
+#endif
 
     bool open()
     {
@@ -216,7 +231,9 @@ public:
 
     void feed(const uint8_t *rtp, size_t size)
     {
+#if OPENIPC_DEBUG
         ++stats_.packets;
+#endif
         if (!rtp || size < 14 || size > 4096 || (rtp[0] >> 6) != 2) {
             // A packet without a usable RTP header can invalidate a
             // partial picture, but cannot belong to a future one.
@@ -232,8 +249,10 @@ public:
         if (have_seq_) {
             if (!diff) return;
             if (diff != 1) {
+#if OPENIPC_DEBUG
                 ++stats_.gaps;
                 stats_.lost_packets += diff < 32768 ? diff - 1 : 1;
+#endif
                 if (diff >= max_dropout) reset();
                 else if (active_) damaged_ = true;
             }
@@ -252,6 +271,9 @@ public:
         if (active_ && ts != timestamp_) drop();
         if (!active_) {
             active_ = true;
+#if OPENIPC_DEBUG
+            first_us_ = timing_us();
+#endif
             timestamp_ = ts;
         }
         uint8_t normalized[1214];

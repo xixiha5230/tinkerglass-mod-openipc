@@ -43,7 +43,7 @@ fi
 echo end
 od -An -v -tu4 viewer.state || exit 1
 date +%s%3N
-for kind in session wfb video radio recovery; do
+for kind in session wfb video radio recovery timing; do
     if test -f "$kind.report" && IFS= read -r line < "$kind.report"; then
         echo "$kind $line"
     fi
@@ -56,6 +56,12 @@ FIELDS = {
     "recovery": "ch width resume_ms final_to_data_ms kind",
     "wfb": "fragments missing repaired unrepaired rtp lost gaps",
     "video": "rc sent au trimmed frames dropped clean hevc_bytes resets catchup hold_us input cancel",
+    "timing": ("samples queue_p50_us queue_p95_us pacing_p50_us pacing_p95_us "
+               "submit_p50_us submit_p95_us submit_max_us gaps_gt25ms"),
+}
+OPTIONAL_FIELDS = {
+    "wfb": ("assembly_p50_us", "assembly_p95_us"),
+    "radio": ("age_p50_us", "age_p95_us"),
 }
 VIDEO_REASONS = frozenset((
     "none selection diagnostic-busy diagnostic-open sample format submit cancel idle final-owner "
@@ -106,6 +112,9 @@ def parse(text):
         fields = ["viewer", *FIELDS[kind].split()]
         if all(re.fullmatch(r"-?\d+", values.get(key, "")) for key in fields):
             reports[kind] = {key: int(values[key]) for key in fields}
+            for key in OPTIONAL_FIELDS.get(kind, ()):
+                if re.fullmatch(r"\d+", values.get(key, "")):
+                    reports[kind][key] = int(values[key])
             if kind == "video":
                 # An OMX callback can arrive while tearing down a cancelled
                 # stream even though the viewer and supervisor both exit 0.

@@ -126,6 +126,74 @@ static void step(void)
     openipc_record_video(true);
     openipc_record_step(now-10, now-2000);
 }
+
+static struct rec_rate fps[2];
+static int writes[2];
+static bool separate, reject_fps;
+static unsigned char initialized(void *o) { assert(o == handle); return 1; }
+static int get_fps(void *h, struct rec_params *p)
+{
+    assert(h == &camera && p->id < 2 && p->mask == REC_PARAM_FPS);
+    assert(current_state == REC_IDLE && bg_state == REC_IDLE);
+    p->fps = fps[separate ? p->id : 0];
+    return 0;
+}
+static int set_fps(void *h, struct rec_params *p)
+{
+    assert(h == &camera && p->id < 2 && p->mask == REC_PARAM_FPS);
+    assert(current_state == REC_IDLE && bg_state == REC_IDLE);
+    assert(!p->id || separate);
+    ++writes[p->id];
+    if (reject_fps) return -1;
+    fps[p->id] = p->fps;
+    return 0;
+}
+static void check_rate(void)
+{
+    unsigned char manager[64] = {0};
+    void *client_handle = &camera;
+    memcpy(manager + 0x18, &client_handle, sizeof client_handle);
+    handle = manager;
+    native.initialized = initialized;
+    native.get = get_fps;
+    native.set = set_fps;
+    const struct rec_rate dji = {3276800, 65536}, video = {60, 1};
+    fps[0] = dji;
+    /* No source change at all. Still re-clock the shared graph once. */
+    bg_state = REC_RUNNING;
+    openipc_record_route(104, true, PANEL_STREAM);
+    assert(!writes[0]);
+    bg_state = REC_IDLE;
+    openipc_record_route(104, true, PANEL_STREAM);
+    openipc_record_route(104, true, PANEL_STREAM);
+    assert(writes[0] == 1 && !writes[1] && rec_same_rate(fps[0], video));
+    bg_state = REC_STOPPING;
+    openipc_record_route(0, false, -1);
+    assert(writes[0] == 1);
+    bg_state = REC_IDLE;
+    reject_fps = true;
+    openipc_record_route(0, false, -1);
+    assert(rate.restore && writes[0] == 2);
+    reject_fps = false;
+    now += 1000;
+    openipc_record_route(0, false, -1);
+    assert(!rate.restore && fps[0].num == dji.num && fps[0].den == dji.den);
+    /* Some clients expose a separate clock for the background sink. */
+    separate = true;
+    fps[1] = (struct rec_rate){50000, 1000};
+    openipc_record_route(105, true, WIRELESS_STREAM);
+    assert(writes[1] == 1 && rec_same_rate(fps[1], video));
+    openipc_record_route(105, true, PANEL_STREAM);
+    fps[1] = (struct rec_rate){30, 1}; /* another client's new value */
+    openipc_record_route(0, false, -1);
+    assert(!rate.restore && rec_same_rate(fps[0], dji) && fps[1].num == 30 && writes[1] == 1);
+    fps[1].den = 0;
+    int saved = writes[0];
+    openipc_record_route(106, true, PANEL_STREAM);
+    assert(writes[0] == saved && !rate.restore);
+    openipc_record_route(0, false, -1);
+    handle = &object;
+}
 int main(void)
 {
     assert(panel_target(NULL, query) == TARGET_UNKNOWN && !storage_calls);
@@ -363,5 +431,6 @@ int main(void)
     openipc_record_route(103, true, WIRELESS_STREAM);
     openipc_record_route(0, false, -1);
     assert(changes == 8 && input == PANEL_STREAM && openipc_record_source() == -1);
+    check_rate();
     return 0;
 }

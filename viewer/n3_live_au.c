@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #define _POSIX_C_SOURCE 200809L
 #include "n3_live_au.h"
+#include "timing.h"
 
 #include <errno.h>
 #include <poll.h>
@@ -198,8 +199,10 @@ static int next_record(nir_live_t *s)
         return result == NIR_LIVE_OK ? NIR_LIVE_TRUNCATED : result;
     if (!nir_live_hevc(s->data, size, &s->irap)) return NIR_LIVE_FORMAT;
     s->length = size;
+#if OPENIPC_DEBUG
     s->records++;
     s->bytes += size;
+#endif
     return NIR_LIVE_RECORD;
 }
 
@@ -226,9 +229,19 @@ struct live_record {
     uint8_t *data;
     uint32_t length;
     int irap;
+#if OPENIPC_DEBUG
+    uint64_t queued_at_us;
+#endif
 };
 
-#define live_record_from(s, ptr) ((struct live_record){(ptr), (s)->length, (s)->irap})
+static struct live_record live_record_from(const nir_live_t *s, uint8_t *data)
+{
+    struct live_record record = {.data = data, .length = s->length, .irap = s->irap};
+#if OPENIPC_DEBUG
+    record.queued_at_us = timing_us();
+#endif
+    return record;
+}
 
 struct nir_live_queue {
     pthread_mutex_t lock;
@@ -255,13 +268,17 @@ static int queue_record(nir_live_t *s)
     if (s->length > QUEUE_BYTES) return NIR_LIVE_SIZE;
     if (s->irap) {
         if (q->need_irap || q->count >= TRIM_DEPTH || s->length > QUEUE_BYTES - q->bytes) {
+#if OPENIPC_DEBUG
             s->trimmed += q->count;
+#endif
             while (q->count) free(take_record(q).data);
         }
         q->need_irap = 0;
     } else if (q->need_irap || q->count == QUEUE_RECORDS || s->length > QUEUE_BYTES - q->bytes) {
         q->need_irap = 1;
+#if OPENIPC_DEBUG
         ++s->trimmed;
+#endif
         return NIR_LIVE_OK;
     }
     uint8_t *data = malloc(s->length);
@@ -271,8 +288,10 @@ static int queue_record(nir_live_t *s)
         live_record_from(s, data);
     ++q->count;
     q->bytes += s->length;
+#if OPENIPC_DEBUG
     if (s->peak_records < q->count) s->peak_records = q->count;
     if (s->peak_bytes < q->bytes) s->peak_bytes = q->bytes;
+#endif
     return NIR_LIVE_OK;
 }
 
@@ -324,16 +343,22 @@ static int deliver(nir_live_t *s, nir_live_sink sink, void *ctx,
     if (now < 0) return NIR_LIVE_IO;
     if (now >= s->end_ms) return NIR_LIVE_TIMEOUT;
     if (!*synced && !record.irap) {
+#if OPENIPC_DEBUG
         ++s->skipped;
+#endif
         return NIR_LIVE_OK;
     }
     int result = sink(ctx, record.data, record.length);
     if (result < 0) return NIR_LIVE_SINK_ERROR;
     if (result > 0) {
+#if OPENIPC_DEBUG
         ++s->busy;
+#endif
         *synced = 0;
     } else {
+#if OPENIPC_DEBUG
         if (!*synced) ++s->restarts;
+#endif
         *synced = 1;
         ++s->delivered;
     }
@@ -356,13 +381,18 @@ static int drain_queue(nir_live_t *s, nir_live_sink sink, void *ctx)
         }
         struct live_record record = take_record(q);
         s->queued_after = q->count;
+#if OPENIPC_DEBUG
+        s->queued_at_us = record.queued_at_us;
+#endif
         pthread_mutex_unlock(&q->lock);
         result = deliver(s, sink, ctx, record, &synced);
         free(record.data);
     }
     __atomic_store_n(&s->cancelled, 1, __ATOMIC_RELAXED);
     pthread_join(q->reader, NULL);
+#if OPENIPC_DEBUG
     s->skipped += s->trimmed;
+#endif
     while (q->count) free(take_record(q).data);
     pthread_cond_destroy(&q->ready);
     pthread_mutex_destroy(&q->lock);

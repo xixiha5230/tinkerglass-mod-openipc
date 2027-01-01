@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Reject stray files, mismatched images and release metadata before publication."""
 
+import argparse
 import hashlib
 import json
 import os
 import struct
 import subprocess
-import sys
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -31,8 +31,10 @@ def check_console_text(manifest: dict) -> None:
             assert set(text) <= supported, f"{face}.tgf cannot display {text!r}"
 
 
-def verify(path: Path) -> None:
+def verify(path: Path, debug: bool = False) -> None:
     manifest = json.loads((ROOT / "mod.json").read_text())
+    if debug:
+        manifest["version"] += ".debug" if "+" in manifest["version"] else "+debug"
     assert manifest["id"] == "openipc" and manifest["schema"] == 3
     assert manifest["platforms"] == {"zv300": "1.0.900"}
     assert manifest["maturity"] == "alpha" and not manifest["default"]
@@ -60,7 +62,7 @@ def verify(path: Path) -> None:
         assert set(entries) == {"release.json"} | {"files/" + name for name in expected}
         release = json.loads(archive.read("release.json"))
         assert release["schema"] == 1 and release["sdk"] == "1.10.0"
-        assert release["manifest"] == manifest
+        assert release["manifest"] == manifest, "Unexpected manifest or build mode"
         assert len(release["files"]) == len(expected)
         assert {item["path"] for item in release["files"]} == expected
         for item in release["files"]:
@@ -92,9 +94,20 @@ def verify(path: Path) -> None:
                     )
                     assert any(line.startswith(b"mdc_service_start T ") for line in symbols.splitlines()), name
                 if name.endswith("openipc.so"):
-                    # Tuning and recording need no OTG manager or rate queries.
-                    for symbol in (b"DeviceOTG", b"OtgManager", b"media_recorder_get_param"):
+                    markers = (b"OpenIPC recorder fps id=", b"OpenIPC Find My Drone state=",
+                               b"OpenIPC switch prompt target=", b"OpenIPC channel confirmed ch=")
+                    assert b"OpenIPC recorder rate check failed" in data, name
+                    # Recording uses the frame-rate field on the stock client only.
+                    for symbol in (b"DeviceOTG", b"OtgManager"):
                         assert symbol not in data, symbol
+                    for symbol in (b"media_recorder_get_param", b"media_recorder_set_param"):
+                        assert symbol + b"\0" in data, symbol
+                else:
+                    markers = (b"session.report", b"wfb.report", b"video.report", b"radio.report",
+                               b"recovery.report", b"timing.report", b"queue_p50_us=",
+                               b"assembly_p50_us=", b"age_p50_us=", b"OpenIPC LDPC passed=")
+                for marker in markers:
+                    assert (marker in data) == debug, (name, marker, "unexpected build mode")
                 for token in (b"/Users/", b"/home/", b"/private/tmp/", b"--pipe\0", b"--bench\0"):
                     assert token not in data, (name, token)
     print(f"Verified OpenIPC {manifest['version']} for zv300, {len(expected)} device files")
@@ -103,4 +116,11 @@ def verify(path: Path) -> None:
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Tests require Python assertions")
-    verify(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--debug", action="store_true")
+    mode.add_argument("--release", dest="debug", action="store_false")
+    parser.set_defaults(debug=False)
+    args = parser.parse_args()
+    verify(args.path, args.debug)

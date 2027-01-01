@@ -83,9 +83,11 @@ static void test_backpressure(void)
     mock_t mock = {0};
     assert(!nir_live_prime(&live, fds[0], storage, sizeof storage, &stop, 1000, 200));
     assert(!nir_live_drain(&live, mock_submit, &mock));
-    assert(live.records == 6 && live.busy == 1 && live.skipped == 2);
-    assert(live.delivered == 3 && live.restarts == 1 && mock.calls == 4);
+    assert(live.delivered == 3 && mock.calls == 4);
+#if OPENIPC_DEBUG
+    assert(live.records == 6 && live.busy == 1 && live.skipped == 2 && live.restarts == 1);
     assert(live.bytes == 6 * (sizeof config + sizeof idr));
+#endif
     close(fds[0]);
 }
 
@@ -133,10 +135,13 @@ static void test_prefetch(void)
         mock_t mock = {0};
         assert(!nir_live_drain(&live, queued_submit, &mock));
         assert(mock.calls == 2 && !live.queue && live.delivered == 2);
+#if OPENIPC_DEBUG
+        assert(live.queued_at_us > 0);
         assert(live.trimmed == (count ? count + 1 : 0) && live.skipped == live.trimmed);
         assert(live.records == live.delivered + live.skipped && live.busy == 0);
         assert(live.peak_records <= 32 && live.peak_bytes <= 2 * 1024 * 1024);
         if (count > 32) assert(live.peak_records == 32);
+#endif
         close(fds[0]);
     }
 
@@ -189,8 +194,11 @@ static void test_byte_budget(void)
     wait_reader(fds[0]);
     mock_t mock = {0};
     assert(!nir_live_drain(&live, queued_submit, &mock));
+    assert(live.delivered == 2 && mock.calls == 2);
+#if OPENIPC_DEBUG
     assert(live.peak_records == 2 && live.peak_bytes == sizeof payload + sizeof config + sizeof idr);
-    assert(live.records == 6 && live.trimmed == 4 && live.delivered == 2);
+    assert(live.records == 6 && live.trimmed == 4);
+#endif
     close(fds[0]);
 }
 

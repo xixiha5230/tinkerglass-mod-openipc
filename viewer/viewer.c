@@ -158,12 +158,16 @@ static int receive_mpdu(int fd)
         while (waitpid(child, NULL, 0) < 0 && errno == EINTR) {}
     }
     if (air) {
+#if OPENIPC_DEBUG
         if (child > 0)
             openipc_summary(AT_FDCWD, "wfb.report",
                 "viewer=%d fragments=%" PRIu64 " missing=%" PRIu64 " repaired=%" PRIu64
-                " unrepaired=%" PRIu64 " rtp=%" PRIu64 " lost=%" PRIu64 " gaps=%" PRIu64 "\n",
+                " unrepaired=%" PRIu64 " rtp=%" PRIu64 " lost=%" PRIu64 " gaps=%" PRIu64
+                " assembly_p50_us=%" PRIu64 " assembly_p95_us=%" PRIu64 "\n",
                 getpid(), air->fragments, air->missing, air->repaired, air->unrepaired,
-                air->rtp, air->lost, air->gaps);
+                air->rtp, air->lost, air->gaps,
+                timing_percentile(&air->assembly, 50), timing_percentile(&air->assembly, 95));
+#endif
         munmap(air, sizeof *air);
         air = NULL;
     }
@@ -179,7 +183,9 @@ static int onboard(unsigned width)
     int mpdu[2];
     if (pipe2(mpdu, O_CLOEXEC | O_NONBLOCK)) return 5;
     (void)fcntl(mpdu[1], F_SETPIPE_SZ, 512 * 1024);
+#if OPENIPC_DEBUG
     int capacity = fcntl(mpdu[1], F_GETPIPE_SZ);
+#endif
     input_state(INPUT_LISTENING);
     pid_t viewer = getpid(), supervisor = fork();
     if (!supervisor) {
@@ -214,8 +220,10 @@ static int onboard(unsigned width)
         if (radio != 0) rc = 8;
     }
     close(mpdu[0]);
+#if OPENIPC_DEBUG
     openipc_summary(AT_FDCWD, "session.report", "viewer=%d rc=%d radio=%d pipe=%d\n",
                     viewer, rc, radio, capacity);
+#endif
     return rc;
 }
 

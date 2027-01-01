@@ -3,6 +3,7 @@
 #define N3_Q3_SOFT_WORKER_H
 
 #include "n3_q3_soft_decode.h"
+#include "timing.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -36,28 +37,24 @@ struct q3_soft_worker;
 struct q3_soft_lane {
     pthread_t thread;
     struct q3_soft_worker *worker;
-    uint64_t jobs;
-#ifdef __ANDROID__
-    uint64_t cpu;
-    int nice;
-#endif
 };
 struct q3_soft_worker {
     struct q3_soft_lane lanes[Q3_WORKER_CAPACITY];
     pthread_mutex_t retire;
     unsigned workers;
     int wake[2];
-    uint32_t head, tail, failed, peak;
-    uint64_t decoded, ldpc_failed, invalid, pressure, total_us, max_us, max_wait_us;
-    uint64_t out_of_order, wait_5ms, age_10ms, max_age_us;
-#ifdef __ANDROID__
-    uint64_t reader_cpu, decoder_cpu;
-    int reader_nice, decoder_nice;
+    uint32_t head, tail, failed;
+#if OPENIPC_DEBUG
+    uint32_t peak;
+    uint64_t decoded, ldpc_failed, invalid, pressure;
+    struct timing_histogram age;
 #endif
     n3_q3_emit_fn emit;
     void *context;
     struct q3_soft_job {
+#if OPENIPC_DEBUG
         uint64_t start;
+#endif
         uint32_t length, flags, data[Q3_JOB_WORDS];
         q3_frame_decoder decode;
         uint8_t mpdu[N3_CP_CEVA_Q3_PHY_MPDU_BYTES];
@@ -66,28 +63,13 @@ struct q3_soft_worker {
     } jobs[SOFT_DEPTH];
 };
 
-static uint64_t soft_time(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (uint64_t)now.tv_sec * 1000000 + now.tv_nsec / 1000;
-}
-
 #ifdef __ANDROID__
-static uint64_t soft_cpu_time(void)
-{
-    struct timespec t;
-    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)) return 0;
-    return (uint64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000;
-}
-
 /* The device has a short, finite M7 ring. Give the USB drain preference
  * over LDPC under contention. Stay on the normal time-sharing scheduler.
  * A denied priority change leaves the original scheduling policy intact. */
-static int soft_priority(int requested)
+static void soft_priority(int requested)
 {
     if (getenv("N3_LINK_DVR")) (void)setpriority(PRIO_PROCESS, 0, requested);
-    return getpriority(PRIO_PROCESS, 0);
 }
 #endif
 
@@ -99,30 +81,31 @@ static uint32_t soft_failed(struct q3_soft_worker *w)
 /* Under retire. The WFB pipe is nonblocking and accepts whole MPDUs
  * only. A failed packet still retires in place and cannot strand the
  * rest of its batch. Never let a later block reach FEC first. */
-static int soft_retire(struct q3_soft_worker *w, unsigned slot,
-                       uint64_t wait, uint64_t us)
+static int soft_retire(struct q3_soft_worker *w, unsigned slot)
 {
     uint32_t tail = __atomic_load_n(&w->tail, __ATOMIC_RELAXED);
-    w->total_us += us;
-    if (us > w->max_us) w->max_us = us;
-    if (wait > w->max_wait_us) w->max_wait_us = wait;
-    w->wait_5ms += wait > 5000;
-    w->out_of_order += slot != tail % SOFT_DEPTH;
     w->jobs[slot].done = 1;
     for (;;) {
         struct q3_soft_job *j = &w->jobs[tail % SOFT_DEPTH];
         if (!j->done) return 0;
-        uint64_t age = soft_time() - j->start;
-        if (age > w->max_age_us) w->max_age_us = age;
-        w->age_10ms += age > 10000;
+#if OPENIPC_DEBUG
+        uint64_t end = timing_us();
+        if (j->start && end >= j->start) timing_add(&w->age, end - j->start);
+#endif
         if (j->result == SOFT_VALID) {
             int rc = w->emit(w->context, j->mpdu, j->length);
             if (rc < 0) return -1;
-            if (rc) __atomic_fetch_add(&w->decoded, 1u, __ATOMIC_RELAXED);
+#if OPENIPC_DEBUG
+            if (rc) ++w->decoded;
             else ++w->pressure;
-        } else if (j->result == SOFT_LDPC) ++w->ldpc_failed;
-        else if (j->result == SOFT_INVALID) ++w->invalid;
-        else return -1;
+#endif
+        } else if (j->result != SOFT_LDPC && j->result != SOFT_INVALID) {
+            return -1;
+        }
+#if OPENIPC_DEBUG
+        else if (j->result == SOFT_LDPC) ++w->ldpc_failed;
+        else ++w->invalid;
+#endif
         j->done = 0;
         /* The USB producer may reuse this exact slot immediately. */
         __atomic_store_n(&w->tail, ++tail, __ATOMIC_RELEASE);
@@ -134,8 +117,7 @@ static void *soft_run(void *arg)
     struct q3_soft_lane *lane = arg;
     struct q3_soft_worker *w = lane->worker;
 #ifdef __ANDROID__
-    lane->nice = soft_priority(-2);
-    uint64_t cpu = soft_cpu_time();
+    soft_priority(-2);
 #endif
     for (;;) {
         uint8_t slot;
@@ -148,19 +130,13 @@ static void *soft_run(void *arg)
             break;
         }
         struct q3_soft_job *j = &w->jobs[slot];
-        uint64_t now = soft_time(), wait = now - j->start;
         j->result = j->decode ? j->decode(j->data, j->length, j->flags, j->mpdu) :
                                  q3_decode_soft(j->data, j->length, j->mpdu);
-        uint64_t us = soft_time() - now;
-        ++lane->jobs;
         pthread_mutex_lock(&w->retire);
-        if (!soft_failed(w) && soft_retire(w, slot, wait, us))
+        if (!soft_failed(w) && soft_retire(w, slot))
             __atomic_store_n(&w->failed, 1u, __ATOMIC_RELEASE);
         pthread_mutex_unlock(&w->retire);
     }
-#ifdef __ANDROID__
-    lane->cpu = soft_cpu_time() - cpu;
-#endif
     return NULL;
 }
 
@@ -192,8 +168,7 @@ static int soft_start_count(struct q3_soft_worker *w, n3_q3_emit_fn emit,
         return -1;
     }
 #ifdef __ANDROID__
-    w->reader_nice = soft_priority(-5);
-    w->reader_cpu = soft_cpu_time();
+    soft_priority(-5);
 #endif
     return 0;
 }
@@ -212,10 +187,14 @@ static int soft_submit_frame(void *ctx, const uint8_t *payload, uint32_t length,
     uint32_t head = __atomic_load_n(&w->head, __ATOMIC_RELAXED);
     uint32_t used = head - __atomic_load_n(&w->tail, __ATOMIC_ACQUIRE);
     if (used >= SOFT_DEPTH) return 0;
+#if OPENIPC_DEBUG
     if (used >= w->peak) w->peak = used + 1;
+#endif
     uint8_t slot = (uint8_t)(head % SOFT_DEPTH);
     struct q3_soft_job *j = &w->jobs[slot];
-    j->start = soft_time();
+#if OPENIPC_DEBUG
+    j->start = timing_us();
+#endif
     j->length = length;
     j->flags = flags;
     j->decode = decode;
@@ -238,16 +217,9 @@ static int soft_submit(void *ctx, const uint8_t *payload, uint32_t length)
 static int soft_finish(struct q3_soft_worker *w)
 {
     close(w->wake[1]);
-#ifdef __ANDROID__
-    w->reader_cpu = soft_cpu_time() - w->reader_cpu;
-#endif
     int rc = 0;
     for (unsigned i = 0; i < w->workers; ++i) {
         if (pthread_join(w->lanes[i].thread, NULL)) rc = -1;
-#ifdef __ANDROID__
-        w->decoder_cpu += w->lanes[i].cpu;
-        w->decoder_nice = w->lanes[i].nice;
-#endif
     }
     close(w->wake[0]);
     pthread_mutex_destroy(&w->retire);

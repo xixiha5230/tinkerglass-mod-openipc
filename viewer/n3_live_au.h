@@ -4,6 +4,7 @@
 
 #include <signal.h>
 #include <stdint.h>
+#include "build_mode.h"
 
 /* Fixed-size input to the existing 1080p Main 8-bit NV12 pipeline. */
 typedef struct {
@@ -13,12 +14,16 @@ typedef struct {
     int64_t end_ms;
     int record_ms;
     volatile sig_atomic_t *stop;
-    unsigned records, delivered, busy, skipped, restarts;
-    uint64_t bytes;
+    unsigned delivered;
     int irap;
     struct nir_live_queue *queue;
-    unsigned peak_records, peak_bytes, trimmed;
     unsigned queued_after; /* consumer only, taken under the reader lock */
+#if OPENIPC_DEBUG
+    unsigned records, busy, skipped, restarts;
+    unsigned peak_records, peak_bytes, trimmed;
+    uint64_t bytes;
+    uint64_t queued_at_us; /* consumer only */
+#endif
     int cancelled;
 } nir_live_t;
 
