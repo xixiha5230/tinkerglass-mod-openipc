@@ -102,8 +102,10 @@ struct slot { void *owner, *callback; };
 static void commit_openipc(void *owner, void *box);
 static void commit_return(void *owner, void *box);
 static void commit_tune(void *owner, void *box);
-static bool dialog(const struct openipc_request *r, enum openipc_result reply, bool retune)
+static void dismiss_tune(void *owner, void *box);
+static bool dialog(const struct openipc_request *r, enum openipc_result reply, enum prompt_source source)
 {
+    bool retune = source != PROMPT_AIRCRAFT;
     void *(*get)(void *, void *) = tg_sym("EwGetAutoObject");
     void *(*str)(const char *, int) = tg_sym("EwNewStringUtf8");
     void (*show)(void *, void *, void *, void *, void *, void *, void *, void *,
@@ -122,6 +124,12 @@ static bool dialog(const struct openipc_request *r, enum openipc_result reply, b
     if (!controller || !ctx) return false;
     memcpy(&owner, (char *)controller + 32, sizeof owner);
     if (!owner) return false;
+    /* The console shortcut opens directly from FPV. Its keys return to
+     * the root, while the DJI menu and any dialog it owns stay hidden. */
+    if (source == PROMPT_SETTINGS) {
+        void *(*root)(void *) = tg_sym("CoreView__GetRoot");
+        if (!root || !(owner = root(owner))) return false;
+    }
     struct slot empty = {0};
     if (reply == OPENIPC_ACCEPTED) {
         void *(*localize)(void *) = tg_sym("EwGetVariantOfString");
@@ -132,18 +140,19 @@ static bool dialog(const struct openipc_request *r, enum openipc_result reply, b
         bool back = !r;
         const char *prompt = back ? "退出 OpenIPC，切换回 DJI 图传？" :
                                     "切换至 OpenIPC 后，眼镜将等待视频信号";
-        char frequency[128];
+        char frequency[160];
         if (retune && r) {
-            snprintf(frequency, sizeof frequency, "切换 OpenIPC 接收参数？\nCH %u · %u MHz · %u MHz%s",
-                     r->channel, tune_frequency(r->channel), r->width_mhz,
-                     r->width_mhz == 40 ? (tune_index(r->channel) & 1 ? " (HT40-)" : " (HT40+)") : "");
+            snprintf(frequency, sizeof frequency, "%s\nCH %u · %u MHz · %s",
+                     openipc_live() ? "正在播放，切换将中断画面。继续？" : "切换 OpenIPC 接收参数？",
+                     r->channel, tune_frequency(r->channel), tune_mode(r->channel, r->width_mhz));
             prompt = frequency;
         }
         void *detail = str(prompt, (int)strlen(prompt));
         if (!detail || !cancel || !change) return false;
         struct slot commit = {controller, retune ? commit_tune : back ? commit_return : commit_openipc};
+        struct slot dismiss = retune ? (struct slot){controller, dismiss_tune} : empty;
         show(ctx, box_class, owner, NULL, detail, cancel, change, NULL,
-             commit, empty, 1, 1, 0, NULL);
+             commit, dismiss, 1, 1, 0, NULL);
         TG_LOG(host, TG_INFO, "OpenIPC switch prompt target=%s", retune ? "channel" : back ? "DJI" : "OpenIPC");
         return true;
     }
@@ -167,7 +176,7 @@ static bool dialog(const struct openipc_request *r, enum openipc_result reply, b
 
 static bool notice(const struct openipc_request *r, enum openipc_result reply)
 {
-    return dialog(r, reply, false);
+    return dialog(r, reply, PROMPT_AIRCRAFT);
 }
 
 void openipc_input_failed(unsigned ch, bool need_key)
@@ -194,6 +203,7 @@ static bool switched(void *box)
  * that popup has returned. No browser movement reconfigures the radio. */
 static uint64_t tune_owner;
 static struct openipc_input candidate;
+static enum prompt_source tune_source;
 static bool tune_queued;
 
 static bool current_input(struct openipc_input target)
@@ -210,27 +220,47 @@ static void show_tune(void *arg)
         return;
     }
     struct openipc_request r = {.channel = candidate.channel, .width_mhz = candidate.width};
-    if (!dialog(&r, OPENIPC_ACCEPTED, true)) candidate = (struct openipc_input){0};
+    if (!dialog(&r, OPENIPC_ACCEPTED, tune_source)) candidate = (struct openipc_input){0};
 }
 
-void openipc_tune_prompt(struct openipc_input target)
+bool openipc_tune_prompt(struct openipc_input target, enum prompt_source source)
 {
-    if (!tune_center(target.channel, target.width) || current_input(target) || tune_queued) return;
-    tune_owner = openipc_tune_session();
-    if (!tune_owner) return;
+    uint64_t session = openipc_tune_session();
+    if (!session || !tune_center(target.channel, target.width) || current_input(target) ||
+        tune_queued || (candidate.channel && tune_owner == session)) return false;
+    tune_owner = session;
+    tune_source = source;
     candidate = target;
     tune_queued = true;
-    if (display->ui_post(show_tune, NULL) != 0) tune_queued = false;
+    if (display->ui_post(show_tune, NULL) == 0) return true;
+    tune_queued = false;
+    candidate = (struct openipc_input){0};
+    return false;
+}
+
+/* Back dismisses a stock box without pressing either button. It can
+ * still have Switch highlighted, so never interpret its button index. */
+static void dismiss_tune(void *owner, void *box)
+{
+    (void)owner;
+    (void)box;
+    if (candidate.channel)
+        TG_LOG(host, TG_INFO, "OpenIPC channel cancelled ch=%u width=%u", candidate.channel, candidate.width);
+    candidate = (struct openipc_input){0};
 }
 
 static void commit_tune(void *owner, void *box)
 {
-    (void)owner;
+    if (!switched(box)) {
+        dismiss_tune(owner, box);
+        return;
+    }
     struct openipc_input target = candidate;
     candidate = (struct openipc_input){0};
-    if (!target.channel || !tune_owner || tune_owner != openipc_tune_session() || !switched(box)) return;
+    if (!target.channel || !tune_owner || tune_owner != openipc_tune_session()) return;
     if (!openipc_retune(target))
-        notice(&(struct openipc_request){.channel=target.channel, .width_mhz=target.width}, OPENIPC_BUSY);
+        dialog(&(struct openipc_request){.channel=target.channel, .width_mhz=target.width},
+               OPENIPC_BUSY, tune_source);
 }
 
 static void commit_return(void *owner, void *box)

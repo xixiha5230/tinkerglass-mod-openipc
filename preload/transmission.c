@@ -34,7 +34,7 @@ static void select_channel(void *self, int index)
     if (self == source[FREQUENCY]) target.channel = tune_channel(index);
     else if (self == source[WIDTH] && (index == 0 || index == 1)) target.width = index ? 40 : 20;
     else return;
-    openipc_tune_prompt(target);
+    openipc_tune_prompt(target, PROMPT_TRANSMISSION);
 }
 
 void openipc_tune_changed(void)

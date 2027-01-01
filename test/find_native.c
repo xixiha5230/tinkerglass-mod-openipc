@@ -16,11 +16,12 @@ static uint64_t mock_clock(void) { return now; }
 static unsigned char object[1];
 static void *current = object;
 static int state = REC_IDLE, starts, ends;
+static int source = PANEL_STREAM;
 static bool visible = true, playback, nested_stop;
 static struct meter_sample scan = {.token = 42};
 
 bool openipc_record_live(void) { return visible; }
-int openipc_record_source(void) { return WIRELESS_STREAM; }
+int openipc_record_source(void) { return source; }
 uint64_t openipc_playback_ticket(void) { return playback ? PB_OPENING : PB_LIVE; }
 static int by_id(void *p, int id)
 {
@@ -163,5 +164,17 @@ int main(void)
     assert(!openipc_find_owned() && ends == 7 && state == REC_IDLE);
     frames(12);
     assert(starts == 6 && ends == 7);
+    /* The same stock task must also keep a camera-only recording
+     * alive across UI changes and give it up for playback. */
+    playback = false;
+    source = WIRELESS_STREAM;
+    now += VIDEO_GAP_MS;
+    frames(9);
+    assert(starts == 7 && ends == 7 && openipc_find_owned());
+    continuous();
+    assert(starts == 7 && ends == 7 && openipc_find_owned());
+    playback = true;
+    openipc_find_step(scan, false);
+    assert(!openipc_find_owned() && state == REC_IDLE && ends == 8);
     return 0;
 }

@@ -3,7 +3,7 @@
   "schema": 3,
   "id": "openipc",
   "name": "OpenIPC",
-  "version": "0.4.22",
+  "version": "0.4.23",
   "summary": "N3 Select Aircraft entry, WFB receiver and hardware HEVC viewer for OpenIPC.",
   "description": "Select OpenIPC in the stock aircraft picker. Uses the N3 internal receiver with a user-supplied WFB pairing file. Waits across signal loss and returns to the previous DJI selection on confirmation. For stationary bench use only.",
   "platforms": {
@@ -25,9 +25,10 @@
     "Reports actual VIDEO0 progress to a dedicated stock liveview model on the UI thread. Leaves DJI notifications and flight state intact.",
     "Publishes measured HEVC bitrate and WFB fragment quality to the stock OSD while video is displayed.",
     "Uses a stock Status list item for the selected input, waiting for video and signal recovery.",
-    "Choose the receiver frequency and channel width in the stock Transmission menu or in OpenIPC settings.",
+    "Choose the receiver frequency and channel width in Transmission or OpenIPC settings. Confirm a live retune on the goggles before video is interrupted.",
     "Uses the stock recorder for manual Quick Bar recording with a live picture and writable microSD.",
-    "Feeds clean video to the stock Find My Drone recorder, including while menus are open. This may replace the previous clip, even without a microSD card."
+    "Record OSD includes the goggles OSD and menus in both manual and Find My Drone recordings. Turn it off for camera video only.",
+    "Find My Drone can replace the previous clip after two seconds of video, even without a microSD card."
   ],
   "assets": [
     "assets/tile.rgba",
@@ -39,6 +40,14 @@
     "assets/boot.bin",
     "assets/rx.bin"
   ],
+  "home": {
+    "glyph": "display",
+    "idle": "No live video",
+    "hint": "Match the transmitter's channel and bandwidth."
+  },
+  "page": {
+    "status": true
+  },
   "menu": [
     {
       "label": "OpenIPC video",
@@ -133,7 +142,7 @@
     "freq_group": {
       "type": "enum",
       "label": "Band",
-      "help": "频段。选择发射端主信道所在的频率范围。",
+      "help": "频段。选择发射端主信道所在的频率范围。直播中需在眼镜上确认切换，画面会中断。",
       "default": "5745-5885 MHz",
       "options": [
         "5500-5720 MHz",
@@ -144,7 +153,7 @@
     "freq_100": {
       "type": "enum",
       "label": "Frequency",
-      "help": "接收频率。选择与发射端一致的主信道。",
+      "help": "接收频率。选择与发射端一致的主信道。直播中需在眼镜上确认切换，画面会中断。",
       "default": "CH100 5500MHz",
       "options": [
         "CH100 5500MHz",
@@ -168,7 +177,7 @@
     "freq_149": {
       "type": "enum",
       "label": "Frequency",
-      "help": "接收频率。选择与发射端一致的主信道。",
+      "help": "接收频率。选择与发射端一致的主信道。直播中需在眼镜上确认切换，画面会中断。",
       "default": "CH161 5805MHz",
       "options": [
         "CH149 5745MHz",
@@ -188,12 +197,19 @@
     "width": {
       "type": "enum",
       "label": "Bandwidth",
-      "help": "信道带宽。与发射端保持一致，40 MHz 为实验功能。",
+      "help": "信道带宽。与发射端保持一致，40 MHz 为实验功能。直播中需在眼镜上确认切换，画面会中断。",
       "default": "20 MHz",
       "options": [
         "20 MHz",
         "40 MHz"
       ],
+      "live": true
+    },
+    "record_osd": {
+      "type": "bool",
+      "label": "Record OSD",
+      "help": "手动录像和找飞机视频共用。开启录入眼镜 OSD 和菜单，关闭只录相机画面。打开菜单不会停录。录制中修改会在两种录像都停止后生效。",
+      "default": true,
       "live": true
     }
   },

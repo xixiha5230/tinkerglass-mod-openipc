@@ -21,21 +21,22 @@ struct find_input {
 struct find_window {
     uintptr_t manager;
     uint64_t viewer, run, first, last;
+    int stream;
 };
 struct find_lease {
     struct find_window window;
     uintptr_t manager;
     uint64_t viewer, since, issued, retry;
+    int stream;
     bool owned, busy, ending;
 };
 
-/* The stock recorder receives clean decoder output. A menu change
- * cannot invalidate the video. Use the same loss boundary as the
- * viewer, so the native Safety row can open the finished clip. */
+/* The panel also advances when only the UI redraws. Qualify and end
+ * the clip using the viewer's VIDEO0 timestamps, independent of menus. */
 static inline bool find_attached(struct find_input s)
 {
     return s.permitted && !s.playback && s.manager && s.viewer && s.clean &&
-           s.stream == WIRELESS_STREAM && s.since >= s.viewer && s.picture >= s.since &&
+           rec_valid_source(s.stream) && s.since >= s.viewer && s.picture >= s.since &&
            s.now >= s.picture && s.now - s.picture < VIDEO_GAP_MS;
 }
 
@@ -51,8 +52,8 @@ static inline bool find_admit(struct find_window *w, struct find_input s)
         return false;
     }
     if (w->viewer != s.viewer || w->run != s.since || w->manager != s.manager ||
-        s.now < w->last || s.now - w->last >= PICTURE_GAP_MS)
-        *w = (struct find_window){s.manager, s.viewer, s.since, s.now, s.now};
+        w->stream != s.stream || s.now < w->last || s.now - w->last >= PICTURE_GAP_MS)
+        *w = (struct find_window){s.manager, s.viewer, s.since, s.now, s.now, s.stream};
     w->last = s.now;
     return s.picture >= w->first && s.picture - w->first >= FIND_STABLE_MS;
 }
@@ -69,7 +70,7 @@ static inline bool find_live_source(const struct find_lease *l, struct find_inpu
                                     bool periodic)
 {
     return periodic && l->owned && !l->ending && l->manager == s.manager &&
-           s.state == REC_RUNNING && l->viewer == s.viewer && find_attached(s);
+           s.state == REC_RUNNING && l->viewer == s.viewer && l->stream == s.stream && find_attached(s);
 }
 
 /* The stock task or the wearer is stopping this recorder. Relinquish
@@ -102,7 +103,7 @@ static inline enum find_command find_step(struct find_lease *l, struct find_inpu
     if (s.state == REC_RUNNING || s.state == REC_STARTING) l->busy = true;
     /* Brief frame gaps can span several samples without a link loss.
      * Latch a confirmed loss, even if STARTING has not completed. */
-    if (l->viewer != s.viewer || !find_attached(s) || s.state == REC_UNKNOWN)
+    if (l->viewer != s.viewer || l->stream != s.stream || !find_attached(s) || s.state == REC_UNKNOWN)
         l->ending = true;
     if (!l->ending) l->since = s.since;
     if (!l->ending || s.now < l->retry) return FIND_NONE;
@@ -117,7 +118,7 @@ static inline void find_ack(struct find_lease *l, struct find_input s,
         /* A rejected request or an explicit stop must never turn into
          * repeated start attempts on the same uninterrupted frame run. */
         *l = (struct find_lease){
-            .manager=s.manager, .viewer=s.viewer, .since=s.since,
+            .manager=s.manager, .viewer=s.viewer, .since=s.since, .stream=s.stream,
             .issued=s.now, .owned=result == 0
         };
     } else if (command == FIND_END && l->owned && s.manager == l->manager) {

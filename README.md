@@ -8,7 +8,7 @@
 
 Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its own antennas and decodes 1080p HEVC in hardware. You can watch without an external Wi-Fi adapter or a computer.
 
-**[简体中文](README.zh-CN.md)** · **[Download v0.4.22](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.22)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
+**[简体中文](README.zh-CN.md)** · **[Download v0.4.23](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.23)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
 
 </div>
 
@@ -65,7 +65,7 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 ### Install and pair
 
-1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.22/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.22/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
+1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.23/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.23/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
 
 2. **Install in Tinkerglass.** Connect the N3 over USB. Open **Mods → Add or remove mods → Add Mod from ZIP file**. If the ZIP option is hidden, enable **More → Developer mode → Show and install untrusted mods** for this session. Select the ZIP, choose **Review**, keep any other mods you want, then **Install**. Wait for **Mods are running**.
 
@@ -88,7 +88,11 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 Start with **20 MHz** so both antenna paths receive the same channel. **Transmission → Pilot** and **Tinkerglass → OpenIPC** share the same receiver settings. Changing them leaves the transmitter untouched.
 
-In **v0.4.22**, the goggles' **tinkerglass → Mods → OpenIPC** page shows **Band**, **Frequency** and **Bandwidth**. These labels work with the console's built-in fonts. The stock DJI transmission menu keeps its Chinese labels.
+On the goggles, open **tinkerglass → Mods → OpenIPC** to set **Band**, **Frequency** and **Bandwidth**. The stock DJI transmission menu keeps its Chinese labels.
+
+**During live video, the receiver waits for confirmation.** The card at the top shows the actual channel and width while you edit the fields below. Close the entire Tinkerglass console to confirm the final selection once. **Cancel** is selected by default. Cancel or Back keeps the original receiver and recording running. **Switch** interrupts video and starts listening on the new channel.
+
+After the first picture on a channel, confirmation also applies during signal loss. While waiting for the first picture you can still tune directly in Tinkerglass. Returning to the original values or changing only **Record OSD** skips the prompt.
 
 | Match on both ends | Bench profile |
 | --- | --- |
@@ -119,7 +123,14 @@ The bitrate comes from HEVC data sent to the decoder. The quality bars reflect m
 
 **Manual recording** uses the DJI Quick Bar and requires live video and a writable microSD card. Use the same button to stop. Automatic recording to the card is not implemented.
 
-**Find My Drone** uses the stock background recorder. It starts after two seconds of stable OpenIPC video. Opening menus or adjusting brightness keeps the recording running. The clean video feed excludes the goggles' menus. **This can replace your previous Find My Drone clip** even if you never start a manual recording.
+**Find My Drone** uses the stock background recorder. It starts after two seconds of stable OpenIPC video. **This can replace your previous Find My Drone clip** even if you never start a manual recording.
+
+**Record OSD** under **Tinkerglass → Mods → OpenIPC** controls both recorders. Recording continues while you use the menus in either mode. Starting or stopping a manual recording leaves Find My Drone running.
+
+- **On (default)** records the goggles screen, including the OSD and open menus.
+- **Off** records camera video only, including anything the camera has already drawn. Choose this to keep the v0.4.22 recording format.
+
+Set the switch before selecting OpenIPC. Changes during recording are saved for the next clip after both recorders stop. Stopping a manual recording alone may leave Find My Drone running. Your DJI recording preference stays unchanged.
 
 After signal loss, open **Settings → Safety → Find My Drone**. If the item is gray, wait for the goggles to finish saving the clip and the text to brighten before pressing OK. The goggles determine the duration, usually around 30 seconds. Exit playback to resume reception on the same channel.
 
@@ -128,6 +139,8 @@ After a brief reconnection, the player may show a duration longer than the lates
 </details>
 
 ## What has been tested
+
+**v0.4.23 pre-release builds** were tested on an N3 stationary bench. Both Record OSD settings were checked in Find My Drone playback. The manual microSD recording with Record OSD on included the goggles' OSD and menus. Cancelling a change to the band, frequency or width kept the same receiver and background recording running, including during a delayed settings write. After confirming a switch to CH157 and tuning back to CH161 at 20 MHz, live video and background recording resumed.
 
 **Find My Drone opened in all seven attempts from OpenIPC on N3 with the published v0.4.22 package.** We used firmware **01.00.0900**, channel 161 at 20 MHz. With the transmitter still off and the receive channel unchanged, a 27-second clip played to the end. On a second power cut of about ten seconds, live video and background recording resumed automatically after power returned.
 

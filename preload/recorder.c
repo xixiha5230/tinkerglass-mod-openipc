@@ -33,13 +33,18 @@ static uint64_t refresh;
 static int stream, volume;
 static struct {
     uint64_t viewer, retry;
+    int active, original;
     bool restore;
 } route;
 static enum stock_target destination;
 
 bool openipc_record_live(void) { return atomic_load(&frames); }
-/* The observer already sampled the stock stream for the manual recorder. */
-int openipc_record_source(void) { return native.supported ? stream : -1; }
+/* Both IDs must see the same confirmed source. A failed change cannot
+ * silently start a clip with the opposite OSD preference. */
+int openipc_record_source(void)
+{
+    return native.supported && route.viewer && stream == route.active ? stream : -1;
+}
 
 static void *model(const char *object, const char *vmt)
 {
@@ -109,31 +114,41 @@ void openipc_record_prepare(const tg_host *host)
     if (!native.supported) TG_LOG(host, TG_WARN, "OpenIPC stock recorder unavailable");
 }
 
-/* Normal recording and Find My Drone share the same OMX input. Change
- * only the running service, never the wearer's saved OSD setting.
- * Re-read before and after a change and never reroute an active clip. */
-void openipc_record_route(uint64_t viewer, bool fresh)
+/* Both recorder IDs share one input. Keep their active source until
+ * both are idle. Remember DJI's original source across live setting
+ * changes and never write the wearer's saved DJI preference. */
+void openipc_record_route(uint64_t viewer, bool fresh, int target)
 {
-    if (!native.supported || !native.service || !native.route) return;
-    if (!viewer) route.viewer = 0;
-    if (viewer && (route.viewer == viewer || !fresh)) return;
-    if (!viewer && !route.restore) return;
-    void *ms = *native.service;
-    uint64_t now = session_ms();
-    if (!ms || now < route.retry || !openipc_record_idle() || openipc_record_changing()) return;
-    int from = -1, to = viewer ? WIRELESS_STREAM : PANEL_STREAM;
-    if (native.source(&from) || (from != PANEL_STREAM && from != WIRELESS_STREAM)) return;
-    if (from != to) {
-        route.retry = now + 1000;
-        if (viewer) route.restore = true;
-        native.route(ms, to, false);
-        if (native.source(&stream)) stream = -1;
-        TG_LOG(native.host, stream == to ? TG_INFO : TG_WARN,
-               "OpenIPC recorder source %d -> %d requested=%d", from, stream, to);
-        if (stream != to) return;
+    if (!native.supported) return;
+    if (!viewer) {
+        route.viewer = 0;
+        if (!route.restore) return;
+        target = route.original;
+    } else if (!fresh || (route.viewer == viewer && route.active == target && stream == target)) {
+        return;
     }
-    stream = to;
-    if (!viewer) route.restore = false;
+    if (openipc_record_changing() || !openipc_record_idle()) return;
+    route.viewer = 0;
+    uint64_t now = session_ms();
+    if (!rec_valid_source(target) || now < route.retry) return;
+    int from = -1;
+    if (native.source(&from) || !rec_valid_source(from)) return;
+    if (from != target) {
+        void *ms = native.service ? *native.service : NULL;
+        if (!ms || !native.route) return;
+        route.retry = now + 1000;
+        if (!route.restore) {
+            route.original = from;
+            route.restore = true;
+        }
+        native.route(ms, target, false);
+        if (native.source(&stream)) stream = -1;
+        TG_LOG(native.host, stream == target ? TG_INFO : TG_WARN,
+               "OpenIPC recorder source %d -> %d requested=%d", from, stream, target);
+        if (stream != target) return;
+    }
+    stream = route.active = target;
+    if (target == route.original) route.restore = false;
     route.viewer = viewer;
     route.retry = 0;
     refresh = 0;
@@ -167,7 +182,7 @@ void openipc_record_step(uint64_t picture, uint64_t since)
     struct rec_sample s = {
         .manager = (uintptr_t)rm,
         .id = rm ? native.id(rm) : -1, .state = rm ? native.state(rm) : REC_UNKNOWN,
-        .stream = stream, .clean = route.viewer != 0,
+        .stream = openipc_record_source(),
         .media_ok = volume == CARD_READY && destination == TARGET_SD_READY && atomic_load(&card),
         .frames = live && atomic_load(&frames) && picture_recent(picture, session_ms())
     };
@@ -188,8 +203,8 @@ void openipc_record_step(uint64_t picture, uint64_t since)
             rc = native.stop(rm);
         }
         if (!lease.retry || !rc)
-            TG_LOG(native.host, rc ? TG_WARN : TG_INFO, "OpenIPC recorder %s result=%d",
-                   action == REC_BEGIN ? "start" : "stop", rc);
+            TG_LOG(native.host, rc ? TG_WARN : TG_INFO, "OpenIPC recorder %s result=%d source=%d",
+                   action == REC_BEGIN ? "start" : "stop", rc, stream);
         rec_ack(&lease, s.manager, action, rc, session_ms());
         s.state = rm == *native.instance ? native.state(rm) : REC_UNKNOWN;
     }
@@ -205,7 +220,7 @@ void openipc_record_end(void)
         openipc_record_step(0, 0);
         if (lease.owned) usleep(125000);
     }
-    openipc_record_route(0, false);
+    openipc_record_route(0, false, -1);
     if (lease.owned) TG_LOG(native.host, TG_WARN, "OpenIPC recorder stop unconfirmed");
     atomic_store(&button, REC_UNAVAILABLE);
 }

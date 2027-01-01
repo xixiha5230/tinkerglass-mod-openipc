@@ -23,11 +23,13 @@ bool openipc_request_return(void);
 void openipc_finish_return(bool ready);
 void openipc_return_failed(void);
 bool openipc_selected(void);
+bool openipc_live(void);
 bool openipc_tile_init(void);
 unsigned openipc_selected_channel(void);
 unsigned openipc_selected_width(void);
 struct openipc_input { unsigned channel, width; };
 bool openipc_read_input(struct openipc_input *input);
+bool openipc_read_record_osd(bool *enabled);
 void openipc_config_changed(int what);
 bool openipc_save_input(struct openipc_input input);
 void openipc_input_failed(unsigned channel, bool need_key);
@@ -36,7 +38,8 @@ void *openipc_status_item(enum openipc_page page, unsigned channel);
 bool openipc_aircraft_busy(void);
 uint64_t openipc_tune_session(void);
 bool openipc_retune(struct openipc_input input);
-void openipc_tune_prompt(struct openipc_input input);
+enum prompt_source { PROMPT_AIRCRAFT, PROMPT_TRANSMISSION, PROMPT_SETTINGS };
+bool openipc_tune_prompt(struct openipc_input input, enum prompt_source source);
 void openipc_tune_changed(void);
 
 /* Only the receiver may decide that hardware is available. This is a

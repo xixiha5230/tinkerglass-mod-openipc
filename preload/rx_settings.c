@@ -13,6 +13,18 @@ static bool writable;
 static const char *const keys[] = {"freq_group", "freq_100", "freq_149", "width"};
 static const char *const groups[] = {"5500-5720 MHz", "5745-5885 MHz"};
 
+/* Read independently of the frequency pair. A recording preference
+ * must never change a tuning request or prevent live reception. */
+bool openipc_read_record_osd(bool *enabled)
+{
+    const char *key = "record_osd";
+    char value[8] = {0}, *out = value;
+    if (!settings || settings->cfg_get_many(NULL, 1, &key, &out, sizeof value) < 0 ||
+        (strcmp(value, "0") && strcmp(value, "1"))) return false;
+    *enabled = value[0] == '1';
+    return true;
+}
+
 bool openipc_read_input(struct openipc_input *input)
 {
     char values[4][32] = {{0}};

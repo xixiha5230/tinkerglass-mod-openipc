@@ -27,7 +27,9 @@ static enum panel_card physical_card(void)
 
 static int object, widget, camera, starts, stops, delegated, panel_state;
 static int current_id = NORMAL_RECORD, current_state = REC_IDLE, bg_state = REC_IDLE;
-static int input = PANEL_STREAM, expected_input = PANEL_STREAM;
+static int input = WIRELESS_STREAM;
+static int expected_input = PANEL_STREAM;
+static bool reject_route;
 static int read_error, storage_calls;
 static struct media_volumes disks = {
     .selected = 0,
@@ -57,6 +59,7 @@ static unsigned changes;
 static bool route_source(void *p, int stream_type, bool save)
 {
     assert(p == handle && !save && current_state == REC_IDLE && bg_state == REC_IDLE);
+    if (reject_route) return true; /* only the readback proves the requested source */
     input = stream_type;
     ++changes;
     return true;
@@ -151,30 +154,39 @@ int main(void)
     assert(panel_target(handle, query) == TARGET_UNKNOWN);
     read_error = 0;
     openipc_record_prepare(NULL);
-    openipc_record_route(99, false);
-    assert(!changes); /* no confirmed clean frames */
+    openipc_record_route(99, false, PANEL_STREAM);
+    assert(!changes); /* no confirmed video frames */
     bg_state = REC_RUNNING;
-    openipc_record_route(99, true);
+    openipc_record_route(99, true, PANEL_STREAM);
     assert(!changes); /* foreign clip */
     bg_state = REC_IDLE;
     current_state = REC_STARTING;
-    openipc_record_route(99, true);
+    openipc_record_route(99, true, PANEL_STREAM);
     assert(!changes);
     current_state = REC_IDLE;
-    openipc_record_route(99, true);
-    assert(changes == 1 && input == WIRELESS_STREAM && openipc_record_source() == input);
+    reject_route = true;
+    openipc_record_route(99, true, PANEL_STREAM);
+    step();
+    tap(false);
+    step();
+    assert(!starts && !changes && quick_action() == REC_UNAVAILABLE);
+    assert(openipc_record_source() == -1);
+    reject_route = false;
+    now += 1000;
+    openipc_record_route(99, true, PANEL_STREAM);
+    assert(changes == 1 && input == PANEL_STREAM && openipc_record_source() == input);
     bg_state = REC_RUNNING;
-    openipc_record_route(0, false);
+    openipc_record_route(0, false, -1);
     assert(changes == 1);
     bg_state = REC_IDLE;
-    openipc_record_route(0, false);
-    assert(changes == 2 && input == PANEL_STREAM);
-    input = WIRELESS_STREAM; /* already chosen by DJI */
-    openipc_record_route(101, true);
-    openipc_record_route(0, false);
+    openipc_record_route(0, false, -1);
     assert(changes == 2 && input == WIRELESS_STREAM);
-    input = PANEL_STREAM;
+    input = PANEL_STREAM; /* already chosen by DJI */
+    openipc_record_route(101, true, PANEL_STREAM);
+    openipc_record_route(0, false, -1);
+    assert(changes == 2 && input == PANEL_STREAM);
     assert(openipc_record_idle());
+    openipc_record_route(101, true, PANEL_STREAM);
     /* No clip from a pulse alone, or previous session's live state. */
     openipc_record_video(true);
     openipc_record_step(now-401, now-1000);
@@ -278,34 +290,78 @@ int main(void)
     openipc_record_end();
     assert(starts == 2 && stops == 2 && bg_state == REC_RUNNING);
 
-    /* With a qualified clean source the two native recorders share it.
-     * Neither a USB handoff nor a normal stop may change ID 1's input. */
+    /* Both IDs share the composited panel. Neither a USB handoff nor
+     * a manual stop may reroute ID 1 or change the saved OSD setting. */
     bg_state = REC_IDLE;
+    input = WIRELESS_STREAM;
     step();
-    openipc_record_route(102, true);
-    expected_input = WIRELESS_STREAM;
-    assert(input == expected_input && changes == 3);
+    openipc_record_route(102, true, PANEL_STREAM);
+    assert(input == PANEL_STREAM && changes == 3);
     bg_state = REC_RUNNING;
     step();
     tap(false);
     step();
     assert(starts == 3 && current_state == REC_STARTING);
     current_state = REC_RUNNING;
+    openipc_record_route(102, true, WIRELESS_STREAM);
     step();
-    assert(quick_action() == REC_ACTIVE);
+    assert(quick_action() == REC_ACTIVE && openipc_record_source() == PANEL_STREAM);
+    tap(false);
+    step();
+    assert(stops == 3 && current_state == REC_STOPPING && bg_state == REC_RUNNING);
+    current_state = REC_IDLE;
+    step();
+    openipc_record_route(102, true, WIRELESS_STREAM);
+    assert(input == PANEL_STREAM && changes == 3 && quick_action() == REC_READY);
+    tap(true);
+    step();
+    assert(starts == 4 && current_state == REC_STARTING);
+    current_state = REC_RUNNING;
+    step();
     detached = false;
     now += 3001;
     step();
-    assert(stops == 3 && current_state == REC_STOPPING);
+    assert(stops == 4 && current_state == REC_STOPPING);
     current_state = REC_IDLE;
     step();
     tap(false);
     step();
-    assert(quick_action() == REC_UNAVAILABLE && starts == 3 && delegated == 1);
-    openipc_record_route(0, false);
-    assert(changes == 3 && input == WIRELESS_STREAM && bg_state == REC_RUNNING);
+    assert(quick_action() == REC_UNAVAILABLE && starts == 4 && delegated == 1);
+    openipc_record_route(0, false, -1);
+    assert(changes == 3 && input == PANEL_STREAM && bg_state == REC_RUNNING);
     bg_state = REC_IDLE;
-    openipc_record_route(0, false);
-    assert(changes == 4 && input == PANEL_STREAM);
+    openipc_record_route(0, false, -1);
+    assert(changes == 4 && input == WIRELESS_STREAM);
+
+    /* DJI used panel capture. A clean request must wait for a clean
+     * viewer, survive a pending tap and revert to DJI's input on exit. */
+    input = PANEL_STREAM;
+    detached = true;
+    now += 3001;
+    openipc_record_route(103, true, rec_target(false, false));
+    step();
+    assert(quick_action() == REC_UNAVAILABLE && !openipc_record_changing());
+    openipc_record_route(103, true, rec_target(false, true));
+    step();
+    assert(changes == 5 && openipc_record_source() == WIRELESS_STREAM);
+    expected_input = WIRELESS_STREAM;
+    tap(true);
+    openipc_record_route(103, true, PANEL_STREAM);
+    step();
+    assert(starts == 5 && current_state == REC_STARTING);
+    current_state = REC_RUNNING;
+    openipc_record_route(103, true, PANEL_STREAM);
+    step();
+    assert(stops == 4 && changes == 5 && quick_action() == REC_ACTIVE);
+    tap(true);
+    step();
+    assert(stops == 5 && current_state == REC_STOPPING);
+    current_state = REC_IDLE;
+    step();
+    openipc_record_route(103, true, PANEL_STREAM);
+    assert(changes == 6 && openipc_record_source() == PANEL_STREAM);
+    openipc_record_route(103, true, WIRELESS_STREAM);
+    openipc_record_route(0, false, -1);
+    assert(changes == 8 && input == PANEL_STREAM && openipc_record_source() == -1);
     return 0;
 }

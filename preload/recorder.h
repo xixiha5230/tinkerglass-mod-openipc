@@ -8,7 +8,7 @@
 /* EW owns its objects. Only the observer issues media service requests. */
 void openipc_record_prepare(const tg_host *host);
 void openipc_record_video(bool live);
-void openipc_record_route(uint64_t viewer, bool fresh);
+void openipc_record_route(uint64_t viewer, bool fresh, int target);
 void openipc_record_step(uint64_t picture, uint64_t since);
 bool openipc_record_live(void);
 int openipc_record_source(void);

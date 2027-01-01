@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Built-in OpenIPC provider. Only the session observer runs outside the UI
- * thread. It reads the viewer's small record, never video or key events. */
+/* Built-in OpenIPC provider. The observer reads the viewer's small record,
+ * never video or key events. A separate writer persists receiver edits. */
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdatomic.h>
@@ -14,18 +14,22 @@
 #include "tg.h"
 #include "tg_sym.h"
 #include "tg_request.h"
+#include "tg_status.h"
 #include "aircraft.h"
 #include "session.h"
 #include "key_import.h"
 #include "channel.h"
+#include "tune_guard.h"
+#include "tune_writer.h"
 #include "meter.h"
 #include "video_model.h"
+#include "record_gate.h"
 #include "recorder.h"
 #include "find.h"
 #include "playback.h"
 #include "display_guard.h"
 
-static char control[384], radio_control[384], launch[384];
+static char control[384], radio_control[384], launch[384], console_status[384];
 static uint64_t requested, retry;
 static _Atomic uint64_t token, returning;
 static const tg_display_api *display;
@@ -40,11 +44,13 @@ struct input_change {
     unsigned revision;
     struct openipc_input input;
     enum openipc_result status;
-    bool idle;
+    bool idle, editing;
 };
 static uint64_t tuning, tune_epoch;
 static _Atomic uint64_t previous_receiver;
-static atomic_uint save_tune;
+static void persist_tune(uint64_t request);
+static struct tune_writer writer = {.write = persist_tune};
+static atomic_uint console_input;
 static char data_dir[320];
 static atomic_bool running, stopping, queued;
 /* The EW queue carries a wakeup, not the play state from enqueue time.
@@ -178,6 +184,7 @@ static bool change_input(struct openipc_input target)
     ++tune_epoch;
     channel = target.channel;
     width = target.width;
+    atomic_store(&console_input, tune_word(target));
     retry = tuning;
     backoff = 500;
     shown = false;
@@ -195,25 +202,35 @@ static bool change_input(struct openipc_input target)
 bool openipc_retune(struct openipc_input target)
 {
     if (!tune_center(target.channel, target.width) || !openipc_tune_session() ||
-        openipc_record_changing()) return false;
+        openipc_record_changing() || atomic_load(&config_revision) != atomic_load(&applied_revision))
+        return false;
     if (target.channel == channel && target.width == width) return true;
     if (!change_input(target)) return false;
     atomic_store(&applied_revision, atomic_load(&config_revision));
     /* One word prevents an observer from combining two separate edits. */
-    atomic_store(&save_tune, (target.width << 16) | target.channel);
+    atomic_store(&writer.next, tune_word(target));
     TG_LOG(host, TG_INFO, "OpenIPC channel confirmed ch=%u width=%u", channel, width);
     return true;
 }
 
-static void apply_config(struct input_change c)
+static void apply_config(struct input_change c, bool receiving)
 {
     if (c.revision == atomic_load(&applied_revision) || c.revision != atomic_load(&config_revision) ||
-        switching || !c.idle || openipc_record_changing() || atomic_load(&save_tune)) return;
+        switching || !c.idle || openipc_record_changing() || tune_writing(&writer)) return;
+    struct openipc_input current = {channel, width};
+    enum tune_action action = tune_decide(current, c.input, shown || receiving, c.editing);
     if (c.status == OPENIPC_UNAVAILABLE) {
         openipc_input_failed(channel, false);
-    } else if (c.input.channel != channel || c.input.width != width) {
+    } else if (action != TUNE_SAME) {
+        if (action == TUNE_WAIT) return;
         if (c.status == OPENIPC_NEED_KEY) openipc_input_failed(c.input.channel, true);
-        else {
+        else if (action == TUNE_CONFIRM) {
+            if (!openipc_tune_prompt(c.input, PROMPT_SETTINGS)) return;
+            /* Settings has already written the draft. Restore the active
+             * pair even if Back dismisses the box without a callback.
+             * Only a positive answer saves the new pair permanently. */
+            atomic_store(&writer.next, tune_restore(current, c.input));
+        } else {
             if (!change_input(c.input)) return;
             TG_LOG(host, TG_INFO, "OpenIPC channel confirmed ch=%u width=%u", channel, width);
         }
@@ -311,7 +328,7 @@ static void apply_phase(void *generation)
             backoff = 500;
         }
     }
-    apply_config(u.config);
+    apply_config(u.config, phase == VIEW_PLAY && u.token != previous_receiver);
     uint64_t now = session_ms();
     if (tuning) {
         if (u.at < tuning) goto done;
@@ -370,6 +387,38 @@ static uint64_t playback_release(uint64_t ticket, uint64_t id, enum viewer_phase
     return viewer_released(id, phase, idle) ? ticket : 0;
 }
 
+static void persist_tune(uint64_t request)
+{
+    struct openipc_input target = tune_unpack((unsigned)request);
+    if (!tune_save(request))
+        TG_LOG(host, TG_WARN, "OpenIPC settings not saved ch=%u width=%u", target.channel, target.width);
+    /* Keep the last native channel readable by earlier releases. */
+    if (!(request >> 32) && tune_saved(data_dir) != target.channel)
+        (void)tune_store(data_dir, target.channel);
+}
+
+/* The settings overlay owns the buttons. Show the actual receiver here
+ * while its editable fields show the draft. Only transitions write flash. */
+static void console_video(unsigned input)
+{
+    static unsigned published;
+    if (published == input) return;
+    if (!input) {
+        unlink(console_status);
+    } else {
+        char text[256];
+        int n = tg_status_self(text, sizeof text);
+        if (n <= 0 || (size_t)n >= sizeof text) return;
+        struct openipc_input active = tune_unpack(input);
+        snprintf(text + n, sizeof text - n,
+                 "tone=green\nvalue=Live on CH%u / %u MHz\n"
+                 "detail=Retuning interrupts video. Confirm on exit.\n",
+                 active.channel, active.width);
+        if (tg_status_store(console_status, text)) return;
+    }
+    published = input;
+}
+
 /* The recorder must see a signal gap even while a menu callback waits.
  * Replace its pending snapshot instead of enqueuing another callback. */
 static void *observe(void *unused)
@@ -379,16 +428,11 @@ static void *observe(void *unused)
     struct meter_sample measurement = {0};
     struct picture_run pictures = {0};
     struct input_change config = {0};
+    unsigned record_revision = 0;
+    bool record_osd = true, record_configured = false;
     for (;;) {
         usleep(OBSERVER_MS * 1000);
-        unsigned save = atomic_exchange(&save_tune, 0);
-        if (save) {
-            struct openipc_input target = {save & 0xffffu, save >> 16};
-            if (!openipc_save_input(target))
-                TG_LOG(host, TG_WARN, "OpenIPC settings not saved ch=%u width=%u", target.channel, target.width);
-            /* Keep the last native channel readable by earlier releases. */
-            if (tune_saved(data_dir) != target.channel) (void)tune_store(data_dir, target.channel);
-        }
+        tune_flush(&writer);
         if (atomic_load(&stopping)) break;
         uint64_t id = atomic_load(&token);
         if (fd < 0) fd = session_open(control, 0);
@@ -408,10 +452,20 @@ static void *observe(void *unused)
         bool allow = !handoff && !retuning && (!ticket || (ticket & 3) == PB_RETURN) &&
                      phase == VIEW_PLAY && fresh;
         bool attached = !handoff && !retuning && !ticket && measurement.token == id &&
-                        measurement.clean && phase == VIEW_PLAY;
-        openipc_record_route(attached ? id : 0, allow);
+                        phase == VIEW_PLAY;
+        console_video(attached ? atomic_load(&console_input) : 0);
+        unsigned revision = atomic_load(&config_revision);
+        if ((!record_configured || revision != record_revision) && openipc_read_record_osd(&record_osd)) {
+            record_configured = true;
+            record_revision = revision;
+        }
+        /* A successful background start can precede the stock state
+         * transition. Do not change inputs in that interval either. */
+        if (!openipc_find_owned())
+            openipc_record_route(attached ? id : 0, allow,
+                                 record_configured ? rec_target(record_osd, measurement.clean) : -1);
         openipc_record_step(allow ? measurement.at : 0, allow ? measurement.since : 0);
-        openipc_find_step(measurement, attached);
+        openipc_find_step(measurement, attached && measurement.clean);
         uint64_t released = 0, returned = 0;
         if (handoff) {
             if (viewer_released(id, phase, openipc_record_idle()) && radio_restored())
@@ -420,13 +474,16 @@ static void *observe(void *unused)
             if (!openipc_find_owned())
                 session_quiesce(control, getpid(), id, phase, openipc_record_idle());
         } else released = playback_release(ticket, id, phase);
-        unsigned revision = atomic_load(&config_revision);
         if (!handoff && !ticket && revision != atomic_load(&applied_revision)) {
-            if (config.revision != revision) {
+            bool editing = tune_editing(TG_PATH_RUN "/" TG_FILE_POPUP_LOCK);
+            /* The final key may have landed just before the popup closed,
+             * ahead of the watcher's next notification. Read it again. */
+            if (config.revision != revision || (config.editing && !editing)) {
                 config = (struct input_change){.revision = revision};
                 if (!openipc_read_input(&config.input)) config.status = OPENIPC_UNAVAILABLE;
                 else if (!have_key()) config.status = OPENIPC_NEED_KEY;
             }
+            config.editing = editing;
             config.idle = !openipc_record_changing() && (openipc_find_owned() || openipc_record_idle());
         } else config.idle = false;
         pthread_mutex_lock(&snapshot_lock);
@@ -437,12 +494,14 @@ static void *observe(void *unused)
     }
     if (fd >= 0) close(fd);
     if (meter >= 0) close(meter);
+    console_video(0);
     uint64_t deadline = session_ms() + 6500;
     while (openipc_find_owned() && session_ms() < deadline) {
         openipc_find_step((struct meter_sample){0}, false);
         if (openipc_find_owned()) usleep(125000);
     }
     openipc_record_end();
+    tune_finish(&writer);
     atomic_store(&queued, false);
     atomic_store(&running, false);
     return NULL;
@@ -463,8 +522,8 @@ static enum openipc_result choose(const struct openipc_request *r)
     if (!have_key()) return OPENIPC_NEED_KEY;
     channel = input.channel;
     width = input.width;
+    atomic_store(&console_input, tune_word(input));
     tuning = 0;
-    atomic_store(&save_tune, 0);
     if (!openipc_bind_video(host)) return OPENIPC_UNAVAILABLE;
     if (!launch_viewer(now)) {
         openipc_unbind_video();
@@ -507,6 +566,7 @@ void openipc_install_service(const tg_host *h)
     import_key();
     snprintf(launch, sizeof launch, "%s/%s", menu, name + 1);
     snprintf(control, sizeof control, "%s/" OPENIPC_VIEW_CTL, run);
+    snprintf(console_status, sizeof console_status, "%s/status", run);
     snprintf(radio_control, sizeof radio_control, "%s/" OPENIPC_RADIO_CTL, run);
     if (h->service_register(OPENIPC_SERVICE, OPENIPC_SERVICE_VERSION, &api) < 0)
         control[0] = 0;

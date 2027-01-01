@@ -13,7 +13,7 @@ enum rec_button { REC_UNAVAILABLE, REC_READY, REC_PENDING, REC_ACTIVE };
 struct rec_sample {
     uintptr_t manager;
     int id, stream, state;
-    bool media_ok, frames, clean;
+    bool media_ok, frames;
 };
 struct rec_lease {
     uintptr_t manager;
@@ -21,10 +21,20 @@ struct rec_lease {
     uint64_t deadline, retry;
 };
 
+static inline int rec_target(bool osd, bool clean)
+{
+    return osd ? PANEL_STREAM : clean ? WIRELESS_STREAM : -1;
+}
+
+static inline bool rec_valid_source(int stream)
+{
+    return stream == PANEL_STREAM || stream == WIRELESS_STREAM;
+}
+
 static inline bool rec_available(struct rec_sample s)
 {
     return s.manager && s.frames && s.media_ok && s.id == NORMAL_RECORD &&
-           (s.stream == PANEL_STREAM || (s.stream == WIRELESS_STREAM && s.clean));
+           rec_valid_source(s.stream);
 }
 
 /* No observed recording is ours unless our own start was acknowledged.

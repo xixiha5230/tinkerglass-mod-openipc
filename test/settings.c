@@ -3,10 +3,12 @@
  * Only the SDK's schema-backed reader and atomic writer are substituted. */
 #define _DARWIN_C_SOURCE
 #include "../preload/rx_settings.c"
+#include "tune_guard.h"
 #include <assert.h>
 
 static const char *const names[] = {"freq_group", "freq_100", "freq_149", "width"};
 static char stored[4][32] = {"5745-5885 MHz", "CH100 5500MHz", "CH161 5805MHz", "20 MHz"};
+static const char *osd = "1";
 static unsigned writes;
 
 static int directory(int kind, const char *mod, char *dest, int n)
@@ -23,6 +25,12 @@ char *tgc_join(char *dst, size_t n, const char *dir, const char *name)
 
 static int read_settings(const char *mod, int count, const char *const *keys, char *const *values, int n)
 {
+    if (count == 1) {
+        assert(!mod && !strcmp(keys[0], "record_osd"));
+        if (!osd) return -1;
+        assert(snprintf(values[0], n, "%s", osd) < n);
+        return 0;
+    }
     assert(!mod && count == 4);
     for (int i = 0; i < count; ++i) {
         assert(!strcmp(keys[i], names[i]));
@@ -53,11 +61,22 @@ int main(void)
     assert(cfg && fputs("source=Local pipe\nband=36-48\nchannel=36\n", cfg) >= 0 && !fclose(cfg));
     openipc_settings_init(&h);
     assert(!writes && openipc_read_input(&input) && input.channel == 161 && input.width == 20);
+    bool enabled = false;
+    assert(openipc_read_record_osd(&enabled) && enabled);
+    osd = "0";
+    assert(openipc_read_record_osd(&enabled) && !enabled);
     assert(tune_store(".", 104));
     openipc_settings_init(&h);
     assert(writes == 1 && openipc_read_input(&input) && input.channel == 104 && input.width == 20);
     assert(openipc_save_input((struct openipc_input){157, 40}));
     assert(writes == 2 && openipc_read_input(&input) && input.channel == 157 && input.width == 40);
+    assert(openipc_read_record_osd(&enabled) && !enabled);
+    osd = NULL;
+    assert(!openipc_read_record_osd(&enabled) && !enabled);
+    osd = "bad";
+    assert(!openipc_read_record_osd(&enabled) && !enabled);
+    osd = "1";
+    assert(openipc_read_record_osd(&enabled) && enabled);
     /* A reboot must not overwrite the new pair with the old HT20 file. */
     cfg = fopen("openipc.conf", "a");
     assert(cfg && fputs("width=40 MHz\n", cfg) >= 0 && !fclose(cfg));
@@ -70,5 +89,21 @@ int main(void)
     assert(!unlink("openipc.conf") && !symlink(OPENIPC_CHANNEL_FILE, "openipc.conf"));
     openipc_settings_init(&h);
     assert(writes == 2);
+    /* A draft may span several console keys, including a band change.
+     * Only undo it while the saved receiver still matches that draft. */
+    struct openipc_input current = {161, 20}, draft = {100, 40}, newer = {104, 20};
+    assert(openipc_save_input(draft));
+    uint64_t undo = tune_restore(current, draft);
+    osd = "0";
+    assert(tune_save(undo));
+    assert(openipc_read_input(&input) && tune_word(input) == tune_word(current));
+    assert(openipc_read_record_osd(&enabled) && !enabled);
+    assert(openipc_save_input(newer));
+    assert(tune_save(undo));
+    assert(openipc_read_input(&input) && tune_word(input) == tune_word(newer));
+    assert(tune_save(tune_word(draft)));
+    assert(openipc_read_input(&input) && tune_word(input) == tune_word(draft));
+    assert(openipc_read_record_osd(&enabled) && !enabled);
+    assert(writes == 6);
     return 0;
 }

@@ -7,6 +7,7 @@ import { firmwareInfo } from "../build/deps/tinkerglass/host/core/src/contract.t
 import { makeFlatPlan, parseFlatIndex } from "../build/deps/tinkerglass/host/core/src/flat.ts";
 import { readLocalModRelease } from "../build/deps/tinkerglass/host/core/src/mod/compose.ts";
 import { readInstalledLocalMod, readInstalledModsFrom } from "../build/deps/tinkerglass/host/core/src/mod/installed.ts";
+import { configText, needsReload, parseConfig, settingShown } from "../build/deps/tinkerglass/host/core/src/mod/manifest.ts";
 import { planMarketplace } from "../build/deps/tinkerglass/host/core/src/mod/plan.ts";
 
 const [bundle, zip, previous] = process.argv.slice(2);
@@ -49,6 +50,21 @@ const release = await readLocalModRelease(readFileSync(zip));
 const first = await preview(null, [release]);
 assert.deepEqual(first.changes, ["add"]);
 assert.equal(first.release.sha256, release.sha256);
+// The desktop form reads the installed schema. Existing settings files
+// lack record_osd, and changing it must leave both bands intact.
+const { manifest } = first.release.mod.meta;
+const legacy = parseConfig(manifest, "freq_100=CH104 5520MHz\nfreq_149=CH161 5805MHz\nwidth=20 MHz\n");
+assert.equal(legacy.record_osd, true);
+assert.equal(needsReload(manifest, ["record_osd"]), false);
+for (const freq_group of manifest.config.freq_group.options) {
+  for (const record_osd of [false, true]) {
+    const values = { ...legacy, freq_group, record_osd };
+    assert(settingShown(manifest.config, manifest.config.record_osd, values));
+    const text = configText(manifest, values);
+    assert(text.split("\n").includes("record_osd=" + Number(record_osd)));
+    assert.deepEqual(parseConfig(manifest, text), values);
+  }
+}
 const before = previous ? await preview(null, [await readLocalModRelease(readFileSync(previous))]) : first;
 const after = await preview(before, [release]);
 assert.deepEqual(after.changes, [previous ? "update" : "keep"]);

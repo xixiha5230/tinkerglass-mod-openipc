@@ -17,9 +17,10 @@ PREFIX = "mods/openipc/"
 def check_console_text(manifest: dict) -> None:
     # Tinkerglass draws a missing glyph as '?'. The console uses the same
     # labels as the desktop app, but help text and file uploads stay on the PC.
-    strings = [manifest["name"]]
+    assert manifest["page"]["status"] is True
+    strings = [manifest["name"], manifest["home"]["idle"], manifest["home"]["hint"]]
     for field in manifest["config"].values():
-        strings.extend([field["label"], *field["options"]])
+        strings.extend([field["label"], *field.get("options", [])])
     fonts = ROOT / "build/deps/tinkerglass/device/lib/ui/font"
     for face in ("body", "strong", "small", "title", "mono"):
         atlas = (fonts / f"{face}.tgf").read_bytes()
@@ -39,7 +40,8 @@ def verify(path: Path) -> None:
     slot = manifest["data"]["ground_key"]
     assert slot["file"] == "gs.import" and slot["max_kb"] * 1024 == 64
     config = manifest["config"]
-    assert set(config) == {"freq_group", "freq_100", "freq_149", "width"}
+    assert set(config) == {"freq_group", "freq_100", "freq_149", "width", "record_osd"}
+    assert config["record_osd"]["type"] == "bool" and config["record_osd"]["default"] is True
     assert all(value["live"] for value in config.values())
     assert config["width"]["options"] == ["20 MHz", "40 MHz"]
     assert config["width"]["default"] == "20 MHz"

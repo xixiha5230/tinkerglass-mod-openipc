@@ -168,6 +168,11 @@ static void connection_hint(bool waiting)
     add(queue, item);
 }
 
+bool openipc_live(void)
+{
+    return page == PAGE_VIDEO;
+}
+
 void openipc_page(enum openipc_page next)
 {
     if (next == page) return;

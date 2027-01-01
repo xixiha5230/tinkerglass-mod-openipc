@@ -73,7 +73,7 @@ static inline unsigned tune_saved(const char *dir)
     return internal_channel(channel) ? channel : 0;
 }
 
-/* Called by the observer only after a confirmed choice. Atomic rename
+/* Called by the settings writer after a confirmed choice. Atomic rename
  * leaves the last complete selection intact if power is lost mid-write. */
 static inline bool tune_store(const char *dir, unsigned channel)
 {

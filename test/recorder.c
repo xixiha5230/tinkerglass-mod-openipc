@@ -5,6 +5,8 @@
 int main(void)
 {
     struct rec_lease l = {0};
+    assert(rec_target(true, true) == PANEL_STREAM && rec_target(true, false) == PANEL_STREAM);
+    assert(rec_target(false, true) == WIRELESS_STREAM && rec_target(false, false) == -1);
     struct rec_sample s = {.manager = 1, .id = NORMAL_RECORD, .stream = PANEL_STREAM, .state = REC_IDLE,
                            .media_ok = true, .frames = true};
     assert(rec_feedback(&l, s) == REC_READY);
@@ -15,7 +17,7 @@ int main(void)
         if (n == 0) bad.id = 1;
         if (n == 1) bad.frames = false;
         if (n == 2) bad.media_ok = false;
-        if (n == 3) bad.stream = 0;
+        if (n == 3) bad.stream = 2;
         if (n == 4) bad.stream = -1;
         if (n == 5) bad.state = REC_UNKNOWN;
         if (n == 6) bad.state = REC_RUNNING;
@@ -52,7 +54,7 @@ int main(void)
         assert(rec_feedback(&l, active) == REC_ACTIVE);
         if (n == 1) active.frames = false;
         if (n == 2) active.media_ok = false;
-        if (n == 3) active.stream = 0;
+        if (n == 3) active.stream = -1;
         assert(rec_decide(&l, active, n ? REC_NONE : REC_END, 1100) == REC_END);
         rec_ack(&l, s.manager, REC_END, 0, 1101);
     }

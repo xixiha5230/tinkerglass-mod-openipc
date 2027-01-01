@@ -7,7 +7,7 @@ static struct find_input live(uint64_t now, uint64_t since)
 {
     return (struct find_input) {
         .manager=1, .viewer=100, .since=since, .picture=now, .now=now,
-        .permitted=true, .live=true, .clean=true, .stream=WIRELESS_STREAM, .state=REC_IDLE
+        .permitted=true, .live=true, .clean=true, .stream=PANEL_STREAM, .state=REC_IDLE
     };
 }
 
@@ -51,7 +51,7 @@ int main(void)
     t = s; t.since = t.viewer - 1; assert(!find_step(&l, t));
     t = s; t.live = false; assert(!find_step(&l, t));
     t = s; t.playback = true; assert(!find_step(&l, t));
-    t = s; t.stream = PANEL_STREAM; assert(!find_step(&l, t));
+    t = s; t.stream = -1; assert(!find_step(&l, t));
     t = s; t.manager = 0; assert(!find_step(&l, t));
     t = s; t.state = REC_RUNNING;
     assert(!find_step(&l, t) && !find_live_source(&l, t, true));
@@ -83,8 +83,8 @@ int main(void)
     t.clean = true; t.permitted = false; assert(!find_live_source(&l, t, true));
     t.permitted = true; t.manager++; assert(!find_live_source(&l, t, true));
     t = s; t.state = REC_RUNNING; t.now += PICTURE_GAP_MS;
-    assert(find_live_source(&l, t, true)); /* sender retained in a gap */
-    t.stream = PANEL_STREAM;
+    assert(find_live_source(&l, t, true)); /* keep recording across a brief gap */
+    t.stream = WIRELESS_STREAM;
     assert(!find_live_source(&l, t, true));
     t = s; t.state = REC_RUNNING; t.viewer++;
     assert(!find_live_source(&l, t, true));
@@ -122,5 +122,22 @@ int main(void)
     s.now += VIDEO_GAP_MS;
     assert(!find_live_source(&l, s, true));
     assert(find_step(&l, s) == FIND_END);
+
+    /* Changing the source before start requires a new full window.
+     * Neither stream can inherit the other stream's elapsed time. */
+    l = (struct find_lease){0};
+    s = live(10000, 1000);
+    for (unsigned i = 0; i < 8; ++i) {
+        assert(find_step(&l, s) == FIND_NONE);
+        s.now = s.picture = s.now + 250;
+    }
+    s.stream = WIRELESS_STREAM;
+    s.now = s.picture = s.now + FIND_STABLE_MS;
+    qualify(&l, s);
+    find_ack(&l, s, FIND_BEGIN, 0);
+    s.state = REC_RUNNING;
+    assert(find_live_source(&l, s, true) && find_step(&l, s) == FIND_NONE);
+    s.stream = PANEL_STREAM;
+    assert(!find_live_source(&l, s, true) && find_step(&l, s) == FIND_END);
     return 0;
 }
