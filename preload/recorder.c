@@ -5,11 +5,11 @@
  * stock view, including the tap, its action outlet and the drawer timer. */
 #define _GNU_SOURCE
 #include <stdatomic.h>
+#include <string.h>
 #include "aircraft.h"
 #include "storage.h"
 #include "record_gate.h"
 #include "meter.h"
-#include "record_rate.h"
 #include "recorder.h"
 #include "session.h"
 #include "tg_sym.h"
@@ -30,25 +30,6 @@ static bool first, was_live;
 static uint64_t refresh;
 static int stream, volume;
 static enum stock_target destination;
-static struct record_stats {
-    unsigned volumes, targets, starts, running, ends;
-    bool ready, panel_live;
-    uint64_t longest;
-    uint32_t fps[2];
-} stats;
-
-static void read_panel_rates(void *rm, int bg)
-{
-    if (!rm || bg != REC_IDLE || native.id(rm) != NORMAL_RECORD ||
-        native.state(rm) != REC_IDLE || stream != PANEL_STREAM) return;
-    unsigned char (*init)(void *) = tg_sym("_ZN13RecordManager12getInitStateEv");
-    read_panel_params get = tg_sym("media_recorder_get_param");
-    if (!get || !init || !init(rm)) return;
-    void *handle = NULL;
-    /* Same initialized client the stock RecordManager uses on this build. */
-    memcpy(&handle, (const char *)rm + 0x18, sizeof handle);
-    for (unsigned id = 0; id < 2; ++id) stats.fps[id] = panel_rate(handle, id, get);
-}
 
 static void *model(const char *object, const char *vmt)
 {
@@ -65,7 +46,7 @@ static int flag(void *object, const char *name)
 
 /* Sample stock properties on the UI thread. Do not retain EW objects
  * across a collection, access the filesystem or call a binder here. */
-static bool stock_card(bool report)
+static bool stock_card(void)
 {
     void *sd = model("DeviceGndSDCardgSDCardInfo", "__vmt_DeviceGndSDCardSDCardInfo");
     void *gallery = model("DuGalleryMenugManager", "__vmt_DuGalleryMenuManager");
@@ -74,18 +55,13 @@ static bool stock_card(bool report)
     int inserted = flag(sd, "DeviceGndSDCardSDCardInfo_OnGetInserted");
     int format = flag(sd, "DeviceGndSDCardSDCardInfo_OnGetFormatting");
     int normal = flag(gallery, "DuGalleryMenuManager_OnGetisLocalSdCardNormal");
-    if (report) {
-        void *bg = model("DeviceMiscgBgRecord", "__vmt_DeviceMiscBgRecord");
-        TG_LOG(native.host, TG_INFO, "OpenIPC SD inserted=%d status=%d format=%d normal=%d background_ready=%d",
-               inserted, state, format, normal, flag(bg, "DeviceMiscBgRecord_OnGetPlaybackReady"));
-    }
     return state == 0 && inserted == 1 && format == 0 && normal == 1;
 }
 
 void openipc_record_video(bool live)
 {
     if (!native.supported) return;
-    atomic_store(&card, live && stock_card(false));
+    atomic_store(&card, live && stock_card());
     atomic_store(&frames, live);
     if (!live) {
         atomic_store(&intent, REC_NONE);
@@ -114,12 +90,10 @@ void openipc_record_prepare(const tg_host *host)
     atomic_store(&writing, false);
     first = true;
     destination = TARGET_UNKNOWN;
-    stats = (struct record_stats){0};
     was_live = false;
     refresh = 0;
     lease = (struct rec_lease){0};
-    if (native.supported) stock_card(true);
-    else TG_LOG(host, TG_WARN, "OpenIPC stock recorder unavailable");
+    if (!native.supported) TG_LOG(host, TG_WARN, "OpenIPC stock recorder unavailable");
 }
 
 void openipc_record_step(uint64_t picture, uint64_t since)
@@ -142,7 +116,6 @@ void openipc_record_step(uint64_t picture, uint64_t since)
             void *client = native.binder ? *native.binder : NULL;
             if (client && native.media)
                 destination = panel_target(native.media(client), native.volumes);
-            stats.targets |= 1u << destination;
         }
         stream = -1;
         if (native.source(&stream)) stream = -1;
@@ -155,21 +128,7 @@ void openipc_record_step(uint64_t picture, uint64_t since)
         .media_ok = volume == CARD_READY && destination == TARGET_SD_READY && atomic_load(&card),
         .frames = live && atomic_load(&frames) && picture_recent(picture, session_ms())
     };
-    if (first) {
-        int (*by_id)(void *, int) = tg_sym("_ZN13RecordManager18getRecordStateByIDE21media_rec_record_id_e");
-        int bg = rm && by_id ? by_id(rm, 1) : -1;
-        read_panel_rates(rm, bg);
-        TG_LOG(native.host, TG_INFO, "OpenIPC recorder id=%d state=%d source=%d card=%d target=%d background_state=%d",
-               s.id, s.state, stream, volume, destination, bg);
-        first = false;
-    }
-    if (s.frames && s.stream == PANEL_STREAM) {
-        stats.panel_live = true;
-        if (picture - since > stats.longest) stats.longest = picture - since;
-    }
-    stats.volumes |= 1u << volume;
-    stats.ready |= rec_available(s) && s.state == REC_IDLE;
-    if (lease.owned && s.state == REC_RUNNING) stats.running = 1;
+    first = false;
     was_live = live;
     enum rec_intent action = rec_decide(&lease, s, tap, now);
     if (action != REC_NONE && rm && rm == *native.instance && native.id(rm) == NORMAL_RECORD) {
@@ -189,8 +148,6 @@ void openipc_record_step(uint64_t picture, uint64_t since)
             TG_LOG(native.host, rc ? TG_WARN : TG_INFO, "OpenIPC recorder %s result=%d",
                    action == REC_BEGIN ? "start" : "stop", rc);
         rec_ack(&lease, s.manager, action, rc, session_ms());
-        if (action == REC_BEGIN && !rc) ++stats.starts;
-        if (action == REC_END && !rc) ++stats.ends;
         s.state = rm == *native.instance ? native.state(rm) : REC_UNKNOWN;
     }
     atomic_store(&writing, lease.owned || s.state == REC_RUNNING ||
@@ -206,11 +163,6 @@ void openipc_record_end(void)
         if (lease.owned) usleep(125000);
     }
     if (lease.owned) TG_LOG(native.host, TG_WARN, "OpenIPC recorder stop unconfirmed");
-    if (!first)
-        TG_LOG(native.host, TG_INFO,
-               "OpenIPC panel volumes=%x targets=%x ready=%d starts=%u running=%u stops=%u rate_milli=%u,%u live=%d span_ms=%llu",
-               stats.volumes, stats.targets, stats.ready, stats.starts, stats.running, stats.ends, stats.fps[0], stats.fps[1],
-               stats.panel_live, (unsigned long long)stats.longest);
     atomic_store(&button, REC_UNAVAILABLE);
 }
 
@@ -235,7 +187,7 @@ static enum rec_button quick_action(void)
     if (!openipc_selected() || !native.supported || openipc_aircraft_busy())
         return REC_UNAVAILABLE;
     enum rec_button current = atomic_load(&button);
-    if (current == REC_READY && (!atomic_load(&frames) || !stock_card(false)))
+    if (current == REC_READY && (!atomic_load(&frames) || !stock_card()))
         return REC_UNAVAILABLE;
     return current;
 }

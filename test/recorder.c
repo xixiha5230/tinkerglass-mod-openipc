@@ -1,26 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include <assert.h>
 #include "record_gate.h"
-#include "record_rate.h"
-
-static int reads;
-static int sample(void *handle, struct panel_params *p)
-{
-    assert(handle == &reads && p->mask == 64 && p->id <= 1 && !p->num && !p->den);
-    if (++reads == 1) { p->num = 50u << 16; p->den = 1u << 16; }
-    if (reads == 2) { p->num = 60000; p->den = 1001; }
-    if (reads == 3) { p->num = UINT32_MAX; p->den = 1; }
-    if (reads == 4) { p->num = 1; p->den = 0; }
-    if (reads == 5) { p->num = 60; p->den = 1; p->id = 5; }
-    return reads == 6 ? -1 : 0;
-}
 
 int main(void)
 {
-    assert(!panel_rate(NULL, 0, sample) && !panel_rate(&reads, 2, sample) && !reads);
-    assert(panel_rate(&reads, 0, sample) == 50000);
-    assert(panel_rate(&reads, 1, sample) == 59940);
-    for (int i = 0; i < 4; ++i) assert(!panel_rate(&reads, 0, sample));
     struct rec_lease l = {0};
     struct rec_sample s = {.manager = 1, .id = NORMAL_RECORD, .stream = PANEL_STREAM, .state = REC_IDLE,
                            .media_ok = true, .frames = true};

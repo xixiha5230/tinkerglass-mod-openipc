@@ -21,26 +21,23 @@ struct pairing {
     bool changed;
 };
 enum { ACTIVE_OUTLET = 0x248, INPUT = 0x30, SECOND = 0x48 };
-static struct binding {
-    const tg_host *host;
+static struct video_binding {
     void *source, *disconnected, *layer;
     struct ref original, combined;
     void (*update)(void *, uint8_t);
     void (*outlet)(void *, struct ref);
     void (*drop)(void *);
     int (*received)(void *);
-    int (*active)(void *);
-    int (*visible)(void *);
-    void *debug, *downlink;
+    void *bitrate, *downlink;
     int (*read_quality)(void *);
     void (*update_quality)(void *, int);
     int last_quality;
     int (*read_kbps)(void *);
     void (*update_kbps)(void *, int);
     int last_kbps;
-    bool live, report, logged_rate, logged_quality;
+    bool live;
     struct pairing pairing;
-} b;
+} video;
 
 /* On this firmware ReloadToast uses the aircraft's link. The native
  * controller also exposes that same successful-link action separately.
@@ -49,9 +46,9 @@ static struct binding {
 static void source_changed(void *source, void *sender)
 {
     (void)sender;
-    struct pairing *p = &b.pairing;
-    if (!source || source != b.source || !p->controller) return;
-    if (b.live && (b.received(source) & 1)) {
+    struct pairing *p = &video.pairing;
+    if (!source || source != video.source || !p->controller) return;
+    if (video.live && (video.received(source) & 1)) {
         if (p->changed) return;
         /* Only complete an active suggestion to reconnect. A stopped
          * timer may belong to an in-progress pairing or setup screen. */
@@ -80,8 +77,8 @@ static void observe_source(struct ref stream, void *(*get)(void *, void *), void
     p.controller = get(key, type);
     if (!p.controller) return;
     hold(p.controller);
-    p.observer = slot(b.source, source_changed);
-    b.pairing = p;
+    p.observer = slot(video.source, source_changed);
+    video.pairing = p;
     attach(p.observer, stream, 0);
 }
 
@@ -121,27 +118,10 @@ static void *video_condition(void *layer)
     return as_condition(operand(fpv, SECOND), "__vmt_MxConditionNotCondition");
 }
 
-/* Read only at the two selection boundaries. Both OTG entries are
- * gated by Valid and the opposite accessory's Status. An active ADB cable
- * does not tell us either value. Do not instantiate OtgManager or toggle
- * USB in an attempt to refresh a missing boot notification. */
-static void report_otg(const tg_host *host, const char *stage)
-{
-    void *(*get)(void *, void *) = tg_sym("EwGetAutoObject");
-    void *key = tg_sym("DeviceOTGgState"), *type = tg_sym("__vmt_DeviceOTGState");
-    int (*status)(void *) = tg_sym("DeviceOTGState_OnGetStatus");
-    unsigned char (*valid)(void *) = tg_sym("DeviceOTGState_OnGetValid");
-    void **instance = tg_sym("_ZN10OtgManager9mInstanceE");
-    void *state = get && key && type ? get(key, type) : NULL;
-    if (state && valid && status)
-        TG_LOG(host, TG_INFO, "OpenIPC OTG at=%s valid=%d status=%d manager=%d",
-               stage, valid(state), status(state), instance ? !!__atomic_load_n(instance, __ATOMIC_ACQUIRE) : -1);
-}
-
 bool openipc_bind_video(const tg_host *host)
 {
-    if (!host || b.source) return false;
-    struct binding m = {.host = host};
+    if (!host || video.source) return false;
+    struct video_binding m = {0};
     m.layer = openipc_background();
     m.disconnected = video_condition(m.layer);
     m.original = operand(m.disconnected, INPUT);
@@ -154,15 +134,13 @@ bool openipc_bind_video(const tg_host *host)
     m.outlet = tg_sym("MxConditionUnaryCondition_OnSetOutlet");
     m.update = tg_sym("DeviceMediaServiceAuxiliaryLiveview_Update_StreamReceived");
     m.received = tg_sym("DeviceMediaServiceAuxiliaryLiveview_OnGetStreamReceived");
-    m.active = tg_sym("MxLayerLayer_OnGetActive");
-    m.visible = tg_sym("CoreGroup_OnGetVisible");
     void *write_ref = tg_sym("DeviceMediaServiceAuxiliaryLiveview_OnSetStreamReceived");
     void *stream_type = tg_sym("__vmt_DeviceMediaServiceAuxiliaryLiveview");
     void *status_id = tg_sym("DuOSDgCommonStatus"), *status_type = tg_sym("__vmt_DuOSDCommonStatus");
     void *cond_id = tg_sym("MxConditiongCond"), *cond_type = tg_sym("__vmt_MxConditionCond");
     if (!m.disconnected || !get || !make || !hold || !m.drop || !reference || !either ||
         !m.outlet || !m.update || !m.received || !write_ref || !stream_type ||
-        !cond_id || !cond_type || !status_id || !status_type || !m.active || !m.visible) {
+        !cond_id || !cond_type || !status_id || !status_type) {
         TG_LOG(host, TG_WARN, "OpenIPC video model unavailable layer=%d branch=%d",
                !!m.layer, !!m.disconnected);
         return false;
@@ -187,12 +165,12 @@ bool openipc_bind_video(const tg_host *host)
     }
     /* DeviceVTDebug_Update_BitRate is the local telemetry input for
      * both layouts. OnSetBitRate would issue a device command. */
-    void *debug_id = tg_sym("DeviceVTgDebug"), *debug_type = tg_sym("__vmt_DeviceVTDebug");
+    void *bitrate_id = tg_sym("DeviceVTgDebug"), *bitrate_type = tg_sym("__vmt_DeviceVTDebug");
     m.read_kbps = tg_sym("DeviceVTDebug_OnGetBitRate");
     m.update_kbps = tg_sym("DeviceVTDebug_Update_BitRate");
-    if (debug_id && debug_type && m.read_kbps && m.update_kbps) {
-        m.debug = get(debug_id, debug_type);
-        if (m.debug) hold(m.debug);
+    if (bitrate_id && bitrate_type && m.read_kbps && m.update_kbps) {
+        m.bitrate = get(bitrate_id, bitrate_type);
+        if (m.bitrate) hold(m.bitrate);
     }
     void *signal_id = tg_sym("DeviceVTgSignalQuality");
     void *signal_type = tg_sym("__vmt_DeviceVTSignalQuality");
@@ -206,83 +184,64 @@ bool openipc_bind_video(const tg_host *host)
     hold(m.disconnected);
     hold(m.combined.object);
     m.outlet(m.disconnected, m.combined);
-    b = m;
+    video = m;
     if (!same(operand(m.disconnected, INPUT), m.combined)) {
         openipc_unbind_video();
         return false;
     }
     observe_source(stream, get, hold);
-    report_otg(host, "select");
     return true;
 }
 
 /* Only take over an idle zero value. Relinquish a reading replaced by
  * another source. Never restore stale telemetry or update the RC uplink. */
-static bool publish(void *model, int (*get)(void *), void (*update)(void *, int),
+static void publish(void *model, int (*get)(void *), void (*update)(void *, int),
                     int *previous, int value)
 {
-    if (!model || (!value && !*previous)) return false;
+    if (!model || (!value && !*previous)) return;
     int current = get(model);
     if (current && current != *previous) {
         *previous = 0;
-        return false;
+        return;
     }
     if (current != value) update(model, value);
     *previous = value;
-    return true;
 }
 
 void openipc_video_rate(unsigned kbps, unsigned quality)
 {
-    if ((!b.live && (kbps || quality)) || kbps > 200000 || quality > 100) return;
-    if (publish(b.debug, b.read_kbps, b.update_kbps, &b.last_kbps, (int)kbps) &&
-        kbps && !b.logged_rate) {
-        b.logged_rate = true;
-        TG_LOG(b.host, TG_INFO, "OpenIPC HEVC kbps=%u stock=%d", kbps, b.read_kbps(b.debug));
-    }
-    if (publish(b.downlink, b.read_quality, b.update_quality, &b.last_quality, (int)quality) &&
-        quality && !b.logged_quality) {
-        b.logged_quality = true;
-        TG_LOG(b.host, TG_INFO, "OpenIPC WFB quality=%u HD=%d", quality, b.read_quality(b.downlink));
-    }
+    if ((!video.live && (kbps || quality)) || kbps > 200000 || quality > 100) return;
+    publish(video.bitrate, video.read_kbps, video.update_kbps, &video.last_kbps, (int)kbps);
+    publish(video.downlink, video.read_quality, video.update_quality, &video.last_quality, (int)quality);
 }
 
 void openipc_video_state(bool receiving)
 {
-    if (!b.source) return;
+    if (!video.source) return;
     if (!receiving) openipc_video_rate(0, 0);
-    if (b.live != receiving) {
-        b.live = receiving;
-        b.update(b.source, receiving);
-        b.report = true;
-    } else if (b.report) {
-        /* EW delivers property notifications asynchronously. Read back
-         * once after the transition, never modify visibility or focus. */
-        b.report = false;
-        TG_LOG(b.host, TG_INFO, "OpenIPC stream=%d background_active=%d visible=%d",
-               b.received(b.source) & 1, b.active(b.layer) & 1, b.visible(b.layer) & 1);
-    }
+    if (video.live == receiving) return;
+    video.live = receiving;
+    video.update(video.source, receiving);
 }
 
 void openipc_unbind_video(void)
 {
-    if (!b.source) return;
+    if (!video.source) return;
     openipc_video_state(false);
-    report_otg(b.host, "release");
-    if (b.debug) b.drop(b.debug);
-    if (b.downlink) b.drop(b.downlink);
-    struct pairing *p = &b.pairing;
+    if (video.bitrate) video.drop(video.bitrate);
+    if (video.downlink) video.drop(video.downlink);
+    struct pairing *p = &video.pairing;
     if (p->controller) {
         p->detach(p->observer, p->stream, 0);
         /* The stream notification can still be queued on a fast exit. */
-        source_changed(b.source, NULL);
-        b.drop(p->controller);
+        source_changed(video.source, NULL);
+        video.drop(p->controller);
     }
-    if (same(operand(b.disconnected, INPUT), b.combined))
-        b.outlet(b.disconnected, b.original);
-    b.drop(b.combined.object);
-    b.drop(b.disconnected);
-    b.drop(b.layer);
-    b.drop(b.source);
-    b = (struct binding){0};
+    if (same(operand(video.disconnected, INPUT), video.combined))
+        video.outlet(video.disconnected, video.original);
+    video.drop(video.combined.object);
+    video.drop(video.disconnected);
+    video.drop(video.layer);
+    video.drop(video.source);
+    video = (struct video_binding){0};
 }

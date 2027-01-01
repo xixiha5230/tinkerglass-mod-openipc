@@ -58,6 +58,10 @@ def verify(path: Path) -> None:
                 assert data.startswith((ROOT / "NOTICE").read_bytes())
             else:
                 assert data.startswith(b"\x7fELF")
+                if name.endswith("openipc.so"):
+                    # Tuning and recording need no OTG manager or rate queries.
+                    for symbol in (b"DeviceOTG", b"OtgManager", b"media_recorder_get_param"):
+                        assert symbol not in data, symbol
                 for token in (b"/Users/", b"/home/", b"/private/tmp/", b"--pipe\0", b"--bench\0"):
                     assert token not in data, (name, token)
     print(f"Verified OpenIPC {manifest['version']} for zv300, {len(expected)} device files")
