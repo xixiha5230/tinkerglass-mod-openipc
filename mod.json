@@ -3,7 +3,7 @@
   "schema": 3,
   "id": "openipc",
   "name": "OpenIPC",
-  "version": "0.4.20",
+  "version": "0.4.21",
   "summary": "N3 Select Aircraft entry, WFB receiver and hardware HEVC viewer for OpenIPC.",
   "description": "Select OpenIPC in the stock aircraft picker. Uses the N3 internal receiver with a user-supplied WFB ground-station key. Waits across signal loss and returns the radio to DJI on confirmation. For stationary bench use only.",
   "platforms": {
@@ -26,7 +26,8 @@
     "Publishes measured HEVC bitrate and WFB fragment quality to the stock OSD while video is displayed.",
     "Uses a stock Status list item for the selected input, waiting for video and signal recovery.",
     "Choose the receiver frequency and channel width in the stock Transmission menu or in OpenIPC settings.",
-    "Routes manual Quick Bar recording to the stock panel recorder only with valid video and a writable microSD."
+    "Routes manual Quick Bar recording to the stock panel recorder only with valid video and a writable microSD.",
+    "Starts the stock Find My Drone background recorder after stable OpenIPC video. This may replace the previous clip, even without a microSD card."
   ],
   "assets": [
     "assets/tile.rgba",
@@ -67,7 +68,8 @@
         "preload/transmission.c",
         "preload/rx_settings.c",
         "build/deps/tinkerglass/device/runtime/common/tgc.c",
-        "preload/recorder.c"
+        "preload/recorder.c",
+        "preload/find.c"
       ],
       "include": [
         "include"

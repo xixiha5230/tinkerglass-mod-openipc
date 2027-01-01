@@ -5,7 +5,11 @@
 #include <stdbool.h>
 
 enum { METER_INTERVAL_MS = 1000, METER_VALID_MS = 1600, METER_MAX_KBPS = 200000,
-       PICTURE_GAP_MS = 400, PICTURE_POST_MS = 150 };
+       PICTURE_GAP_MS = 400, PICTURE_POST_MS = 75, OBSERVER_MS = 200 };
+/* The renderer normally samples every 100–120 ms. Forward each such
+ * observation so a periodic stock check between observer ticks cannot
+ * mistake a healthy picture for a signal gap. */
+_Static_assert(OBSERVER_MS + 120 < PICTURE_GAP_MS, "reserve time for recorder scheduling");
 struct meter_window { uint64_t first, bytes, last; };
 struct meter_sample { uint64_t token, at; uint32_t kbps, quality; uint64_t since; };
 _Static_assert(sizeof(struct meter_sample) == 32, "local VIDEO0 evidence ABI");

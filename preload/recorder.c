@@ -31,6 +31,10 @@ static uint64_t refresh;
 static int stream, volume;
 static enum stock_target destination;
 
+bool openipc_record_live(void) { return atomic_load(&frames); }
+/* The observer already sampled the stock stream for the manual recorder. */
+int openipc_record_source(void) { return native.supported ? stream : -1; }
+
 static void *model(const char *object, const char *vmt)
 {
     void *(*get)(void *, void *) = tg_sym("EwGetAutoObject");
@@ -89,6 +93,7 @@ void openipc_record_prepare(const tg_host *host)
     atomic_store(&card, false);
     atomic_store(&writing, false);
     first = true;
+    stream = -1;
     destination = TARGET_UNKNOWN;
     was_live = false;
     refresh = 0;

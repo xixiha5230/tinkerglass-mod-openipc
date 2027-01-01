@@ -21,6 +21,7 @@
 #include "meter.h"
 #include "video_model.h"
 #include "recorder.h"
+#include "find.h"
 #include "playback.h"
 #include "display_guard.h"
 
@@ -41,7 +42,8 @@ struct input_change {
     enum openipc_result status;
     bool idle;
 };
-static uint64_t tuning, previous_receiver, tune_epoch;
+static uint64_t tuning, tune_epoch;
+static _Atomic uint64_t previous_receiver;
 static atomic_uint save_tune;
 static char data_dir[320];
 static atomic_bool running, stopping, queued;
@@ -168,9 +170,7 @@ static bool change_input(struct openipc_input target)
 {
     uint64_t id = atomic_load(&token);
     if (channel == target.channel && width == target.width) return true;
-    if ((!tuning || id != previous_receiver) &&
-        !session_cancel(control, getpid(), id) && !session_released(control, getpid(), id))
-        return false;
+    /* The observer closes any native clip before revoking VIDEO0. */
     previous_receiver = id;
     tuning = session_ms();
     ++tune_epoch;
@@ -349,7 +349,7 @@ done:
 static bool viewer_released(uint64_t id, enum viewer_phase phase, bool idle)
 {
     struct owners p;
-    return session_quiesce(control, getpid(), id, phase, idle) &&
+    return session_quiesce(control, getpid(), id, phase, idle && !openipc_find_owned()) &&
            read_display_owners(&p) && permitted(p, getpid(), 0);
 }
 
@@ -372,7 +372,7 @@ static void *observe(void *unused)
     struct picture_run pictures = {0};
     struct input_change config = {0};
     for (;;) {
-        usleep(250000);
+        usleep(OBSERVER_MS * 1000);
         unsigned save = atomic_exchange(&save_tune, 0);
         if (save) {
             struct openipc_input target = {save & 0xffffu, save >> 16};
@@ -396,12 +396,18 @@ static void *observe(void *unused)
         uint64_t ticket = openipc_playback_ticket();
         bool fresh = picture_progress(&pictures, measurement, id, session_ms());
         uint64_t handoff = atomic_load(&returning);
-        bool allow = !handoff && (!ticket || (ticket & 3) == PB_RETURN) && phase == VIEW_PLAY && fresh;
+        bool retuning = id == atomic_load(&previous_receiver);
+        bool allow = !handoff && !retuning && (!ticket || (ticket & 3) == PB_RETURN) &&
+                     phase == VIEW_PLAY && fresh;
         openipc_record_step(allow ? measurement.at : 0, allow ? measurement.since : 0);
+        openipc_find_step(measurement, allow && !ticket);
         uint64_t released = 0, returned = 0;
         if (handoff) {
             if (viewer_released(id, phase, openipc_record_idle()) && radio_restored())
                 returned = handoff;
+        } else if (retuning) {
+            if (!openipc_find_owned())
+                session_quiesce(control, getpid(), id, phase, openipc_record_idle());
         } else released = playback_release(ticket, id, phase);
         unsigned revision = atomic_load(&config_revision);
         if (!handoff && !ticket && revision != atomic_load(&applied_revision)) {
@@ -410,7 +416,7 @@ static void *observe(void *unused)
                 if (!openipc_read_input(&config.input)) config.status = OPENIPC_UNAVAILABLE;
                 else if (!have_key()) config.status = OPENIPC_NEED_KEY;
             }
-            config.idle = !openipc_record_changing() && openipc_record_idle();
+            config.idle = !openipc_record_changing() && (openipc_find_owned() || openipc_record_idle());
         } else config.idle = false;
         pthread_mutex_lock(&snapshot_lock);
         latest = (struct update){phase, id, now, measurement, released, returned, config};
@@ -420,6 +426,11 @@ static void *observe(void *unused)
     }
     if (fd >= 0) close(fd);
     if (meter >= 0) close(meter);
+    uint64_t deadline = session_ms() + 6500;
+    while (openipc_find_owned() && session_ms() < deadline) {
+        openipc_find_step((struct meter_sample){0}, false);
+        if (openipc_find_owned()) usleep(125000);
+    }
     openipc_record_end();
     atomic_store(&queued, false);
     atomic_store(&running, false);
@@ -449,6 +460,7 @@ static enum openipc_result choose(const struct openipc_request *r)
         return OPENIPC_UNAVAILABLE;
     }
     openipc_record_prepare(host);
+    openipc_find_prepare(host);
     requested = now;
     ++tune_epoch;
     backoff = 500;

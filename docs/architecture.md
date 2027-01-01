@@ -50,6 +50,16 @@ The Python files in [radio/dsp](../radio/dsp) run **at build time**. They emit C
 - `phy.py` schedules the payload work. `carrier.py` corrects frequency and phase, `mrc.py` combines branches, and `demap.py` produces soft decisions. `handoff.py` exports them to the A55. `ht40.py` handles split-channel captures.
 - `selftest.py` checks locally generated signals at startup. The DSP's LDPC and checksum code remains necessary for this check even though live frames finish on the A55.
 
+## Recovery while watching
+
+The M7 acknowledges a CEVA result after copying it on HT20 or after USB releases the shared buffer on HT40. The DSP keeps both the published result and any completed private result intact while it waits. It can continue acquiring samples and use two existing snapshot slots. A long delay can still cost packets once those slots fill.
+
+The original 4,096-loop threshold now increments `ack_long`. A separate limit of 16,640,000 M7 cycle-counter ticks bounds a live but delayed acknowledgement. The firmware checks elapsed ticks across counter wrap, checks a stalled heartbeat independently and reports an impossible forward sequence as `BAD_ACK`. The host never retries that error in place.
+
+After a validated final report for `NO_ACK` or a stalled sample ring, [service.c](../radio/service.c) can restart the DSP once per minute without closing the WFB pipe or video session. It first drains the decoder workers and releases the USB transfers. The selected viewer and radio ownership must still match. Cancellation, malformed transfers, USB failure and unsuccessful recovery retain the full supervisor path.
+
+`radio.report` records peak ACK and USB waits in ticks and whether this reception used the recovery path. `recovery.report` measures time from the restart and from the previous final report to the first transfer. Kind 1 is a radio packet and kind 2 is a progress message. Neither timing measures when a new frame reached the screen.
+
 ## Hardware and storage boundaries
 
 The [OpenOFDM patch](../radio/openofdm.patch) applies only to build-directory copies. It adds the stream command, 30.72 MS/s sampling, split-channel tuning and selection of the compressed DSP image. The upstream loader temporarily stops the stock SDR agent, resets the radio and loads the receiver in RAM. The mod does not stop the menu process, change pairing, or install its own files into system partitions.
@@ -60,6 +70,14 @@ The supervisor allows 45 seconds for startup, then requires worker progress with
 | --- | --- |
 | Mod configuration | `openipc.conf` with channel group, primary channel and width. An older `rx.channel` setting can be migrated. |
 | Mod data directory | The SDK uploads `gs.import`. [key_import.h](../preload/key_import.h) validates the file before replacing `gs.key`. The directory mode is 0700 and the final key mode is 0600. |
-| Mod run directory | `viewer.state`, `rf.lock` and bounded shutdown summaries for session, radio, WFB and video. Each summary keeps one preceding copy. No raw RF samples, keys or video are logged by these summaries. |
+| Mod run directory | `viewer.state`, `rf.lock` and bounded summaries for session, radio, recovery, WFB and video. Each summary keeps one preceding copy. No raw RF samples, keys or video are logged by these summaries. |
 
-[recorder.c](../preload/recorder.c) checks the stock recorder, video readiness and microSD target before forwarding a manual request. [playback.c](../preload/playback.c) coordinates with the stock gallery. The mod has no video writer or independent Find My Drone cache. Physical recording, playback and radio handback still require bench validation for this release.
+## Native recording and playback
+
+[recorder.c](../preload/recorder.c) forwards manual Quick Bar requests to the DJI recorder (ID 0) only with fresh video and a verified writable microSD target. The stock media service chooses the file and publishes it to the album.
+
+[find.c](../preload/find.c) uses the separate DJI Find My Drone recorder (ID 1). **Starting it can replace the previous rescue clip.** The observer requires two seconds of advancing panel video from one OpenIPC session on the FPV page. The mod supplies that evidence only to the stock background task's periodic source check for a recording it started. It leaves explicit stop requests and recordings started by DJI alone. The firmware-specific page flag is read-only. No flight or motor state is set.
+
+The observer checks time since the last measured frame. A break of 400 ms invalidates the run. Opening the main menu also leaves the stock FPV page, even though VIDEO0 can keep advancing beneath it. Returning to FPV starts another two-second check. An explicit stop on the same uninterrupted page takes precedence.
+
+Switching to another channel, returning to DJI or opening the local player drains the recorder before releasing VIDEO0. [playback.c](../preload/playback.c) resumes the stock page's original Start action. DJI owns storage, retention, file selection and playback. The mod never opens a clip or maintains a second cache.

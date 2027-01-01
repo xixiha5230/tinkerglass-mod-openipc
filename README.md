@@ -113,7 +113,11 @@ The bitrate comes from HEVC data sent to the decoder. The quality bars reflect m
 <details>
 <summary><strong>Can I record video or use Find My Drone?</strong></summary>
 
-The stock manual recording control requires live video and a writable microSD card. Recording to the card and playing clips in the DJI album still need device testing. **Find My Drone does not receive new OpenIPC clips.**
+The stock manual recording control requires live video and a writable microSD card. Recording to the card and playing clips in the DJI album still need device testing.
+
+**The v0.4.20 download** does not create Find My Drone clips. **The v0.4.21 development build** uses the separate DJI background recorder. It starts automatically after two seconds of steady video on the FPV screen. **This can replace the previous Find My Drone clip**, even with manual recording off.
+
+After losing the signal, open **Settings → Safety → Find My Drone** on the goggles. The DJI player handles playback. Leaving the player resumes OpenIPC. Bench tests showed about 28–29 seconds of playback. The goggles determine how much footage is retained.
 
 </details>
 
