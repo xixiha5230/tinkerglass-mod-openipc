@@ -9,9 +9,9 @@
 #include <unistd.h>
 
 /* The SDK publishes gs.import with a rename, after closing gs.import.part.
- * Claim the complete upload under a private name: a concurrent second upload
+ * Claim the complete upload under a temporary name: a concurrent second upload
  * must never replace the inode being validated. Resume a claim after restart.
- * No key bytes are loaded into the UI process. */
+ * Pairing bytes are never loaded into the UI process. */
 static inline int openipc_claim_key(int base)
 {
     const char *incoming = "gs.import", *pending = ".gs.pending";
@@ -32,7 +32,7 @@ static inline int openipc_claim_key(int base)
         S_ISREG(actual.st_mode) && actual.st_nlink == 1 && actual.st_uid == geteuid()) {
         mode_t mode = actual.st_mode & 07777;
         if (actual.st_size != 64 || (mode != 0644 && mode != 0600)) {
-            /* An incomplete key must never displace the last working one. */
+            /* An incomplete pairing file must never replace the last working one. */
             unlinkat(base, pending, 0);
         } else if (!fchmod(fd, 0600) && !fsync(fd) &&
                    !renameat(base, pending, base, "gs.key")) {

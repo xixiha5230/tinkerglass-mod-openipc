@@ -869,7 +869,7 @@ def _emit_window_step(asm: ca.CevaAsm, adaptive: bool) -> None:
     _save_alternate(asm, active=True)
     asm.label("n3_q3_no_second_candidate")
 
-    # A capture is in progress: copy from the start of this block.
+    # A sample block is in progress: copy from the start of this block.
     asm.mov32_d(0, 4)
     _emit_store_state(asm, ST_TMP_SOURCE_START, 4)
     _emit_load_state(asm, ST_FILLED, 4)
@@ -1007,7 +1007,7 @@ def _emit_window_step(asm: ca.CevaAsm, adaptive: bool) -> None:
     asm.br(publish, cc="prs0")
     asm.nop(2)
 
-    # A capture without room for more samples must close at exactly the
+    # A sample block without room for more samples must close at exactly the
     # expected target.  Otherwise raise a sticky state error in ready=0x80.
     asm.sub(4, 5, 6)
     asm.nop(5)

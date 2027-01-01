@@ -472,7 +472,7 @@ def emit_header_admission(a: ca.CevaAsm) -> None:
 
 
 def emit_payload_route(a: ca.CevaAsm) -> None:
-    """After FIR, bypass Q3 only inside a confirmed, contiguous payload.
+    """After FIR, skip Q3 only inside a confirmed, contiguous payload.
 
     OP34 and its snapshot packer discard the low six bits per halfword.
     The old Q3 metadata there is needed only for acquisition, HT-SIG and

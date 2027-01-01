@@ -75,12 +75,12 @@ unsigned openipc_selected_width(void)
 }
 
 /* Only the loader calls this, once at init and then from its single
- * change watcher. Never import credentials on the EW/decoder threads. */
+ * change watcher. Never import pairing files on the EW/decoder threads. */
 static void import_key(void)
 {
     if (host && !strcmp(data_dir, TG_PATH_DATA "/openipc") &&
         openipc_import_key(data_dir) < 0)
-        TG_LOG(host, TG_WARN, "OpenIPC key import failed. Expected a private 64-byte gs.key.");
+        TG_LOG(host, TG_WARN, "OpenIPC pairing file import failed. Expected a 64-byte gs.key file.");
 }
 
 void openipc_config_changed(int what)
@@ -130,8 +130,8 @@ bool openipc_returning(void)
     return atomic_load(&returning) != 0;
 }
 
-/* A cancelled session still owns the video layer and the receiver until
- * its worker has drained and the supervisor has restored the stock radio.
+/* A cancelled session retains the video layer and the receiver until
+ * its worker has drained and the supervisor has restored the stock path.
  * Revoke recording first. The observer only releases the viewer after
  * the stock recorder has finished, so a clip cannot end on wallpaper. */
 bool openipc_request_return(void)
@@ -147,7 +147,7 @@ bool openipc_request_return(void)
 
 static bool radio_restored(void)
 {
-    /* The outgoing receiver can still own RF while its session is draining. */
+    /* The outgoing receiver can still be active while its session is draining. */
     if (!atomic_load(&radio_lease)) return true;
     char prop[PROP_VALUE_MAX];
     return __system_property_get("dji.sdrs_agent_service", prop) > 0 && !strcmp(prop, "1") &&
@@ -164,8 +164,9 @@ uint64_t openipc_tune_session(void)
 }
 
 /* The aircraft stays selected across an input or channel change. Invalidate
- * only this viewer. Its lock protects the radio and decoder until handback.
- * Further edits while it drains replace the target, never start a second RX. */
+ * only this viewer. Its lock protects the receiver and decoder until the
+ * stock path is restored. Further edits while it drains replace the target,
+ * never start a second RX. */
 static bool change_input(struct openipc_input target)
 {
     uint64_t id = atomic_load(&token);

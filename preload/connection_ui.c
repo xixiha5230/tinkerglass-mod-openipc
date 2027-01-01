@@ -248,7 +248,7 @@ API void *DuStatusMenuStatusMenuDataSource_At(void *source, int index)
 }
 
 /* Ask the native list's property observers to reread the data source on
- * transitions only. Do not inject notifications or filter DJI messages. */
+ * transitions only. Do not modify notifications or filter DJI messages. */
 void openipc_refresh_status(void)
 {
     if (!status_built) return;

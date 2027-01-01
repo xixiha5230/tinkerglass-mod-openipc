@@ -30,7 +30,7 @@ checkout() {
 checkout tinkerglass tinkerglass-org/tinkerglass 225afd69600212cc01c75268bb93a778d896824b
 checkout openofdm OpenOFDM/openofdm d744b938a81837fa7e9e687c7a36a53bb887ac36
 checkout wfb-ng svpcom/wfb-ng c6339f7a64e2bf9831a70991d12240de3b628290
-# The WFB receiver headers use pcap_t. No packet capture library is linked.
+# The WFB receiver headers use pcap_t. No libpcap runtime is linked.
 checkout libpcap the-tcpdump-group/libpcap bbcbc9174df3298a854daee2b3e666a4b6e5383a \
     '/pcap.h' '/pcap/*.h' '/LICENSE'
 checkout omx nitinbngowda/OpenN3Display d23dc573bb45285dc8d8bde23ec6eb4c4e02e671 \

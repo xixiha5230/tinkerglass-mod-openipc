@@ -35,11 +35,11 @@ The SDK checkout is pinned to [225afd6](https://github.com/tinkerglass-org/tinke
 
 ## Run focused checks
 
-- `bash test/run.sh` runs the host tests without a device. These cover menu state, storage gates, session ownership, channel geometry, video queue pressure, loss and recovery. Install `pkg-config` and the FFmpeg 7 or newer development libraries to include the in-memory RTP test. A missing host FFmpeg is reported as a skip.
+- `bash test/run.sh` runs the host tests without a device. These cover menu state, storage gates, session state, channel geometry, video queue pressure, loss and recovery. Install `pkg-config` and the FFmpeg 7 or newer development libraries to include the in-memory RTP test. A missing host FFmpeg is reported as a skip.
 - `bash test/plan.sh` uses the real SDK planner and a memory-only N3 filesystem after building. It verifies adding, reading back, keeping and removing the release. For an upgrade preview, use `bash test/plan.sh /path/to/previous.zip`.
 - `python3 test/package.py dist/tinkerglass-mod-zv300.zip` compares the package with the current local build. It expects the corresponding files under `build/radio/`. Use the release checksum for downloads from another build host.
 
-Keep test data synthetic. Never commit ground-station keys, device dumps, recordings, captured packets, host application bundles or generated firmware. Describe the tested firmware and distinguish a planner preview from physical hardware results.
+Keep test data synthetic. Never commit pairing files, device reports, recordings, runtime logs, host application bundles or generated firmware. Describe the tested firmware and distinguish a planner preview from physical hardware results.
 
 ## Verify a release
 
@@ -60,4 +60,4 @@ The attestation binds the ZIP to its GitHub Actions build. Marketplace review an
 1. Update `version` in [mod.json](mod.json), document the supported scope and push the reviewed commit. Wait for the main branch build to pass.
 2. Tag that commit `vX.Y.Z` to match the manifest. The [workflow](.github/workflows/build.yml) builds with read-only repository access. A separate tag-only job downloads the archive, verifies its checksum, attests it and publishes the release. The release job never checks out the repository or executes the Mod.
 3. Download and verify the release. Run `node build/deps/tinkerglass/bin/tg.js mod review <release-url>`. This project needs a custom workflow to compile the static libraries and radio images before SDK packaging. Include the build steps and generated assets in review notes.
-4. Open a [Mod review issue](https://github.com/tinkerglass-org/tinkerglass-mods/issues/new?template=mod-review.yml) for that exact release. List the firmware actually tested, affected UI functions, files, radio handoff and outstanding risks. Publish changes under a new version and submit it separately.
+4. Open a [Mod review issue](https://github.com/tinkerglass-org/tinkerglass-mods/issues/new?template=mod-review.yml) for that exact release. List the firmware actually tested, affected UI functions, files, receiver transition and outstanding risks. Publish changes under a new version and submit it separately.

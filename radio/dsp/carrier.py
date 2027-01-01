@@ -596,7 +596,7 @@ def emit_correct_cfo(
 
     The STF and LTF correlators measure A * conj(B), hence the reported
     angle is already the correction. A single rotation of the FFT bins
-    cannot undo inter-carrier interference at large frequency offsets.
+    cannot fully separate adjacent carriers at large frequency offsets.
     """
     assert first % 16 == 0
 

@@ -448,9 +448,9 @@ int n3_play_stream(int fd, int menu, bool (*notify)(bool))
         if (atomic_load(&c.view.failed)) result = 6;
     }
     if (input.queue) nir_live_drain(&input, NULL, NULL);
-    /* The radio can already be returning to DJI when a user leaves.
+    /* The receiver path can already be returning to DJI when a user leaves.
      * From here on the only HAL operations are to release our handles.
-     * UI, MEDIA and display ownership are still checked after deinit. */
+     * UI, MEDIA and display state are still checked after deinit. */
     c.releasing = true;
     if (!idle(&c)) {
         c.reason = "idle";

@@ -40,7 +40,7 @@
      tune->nco_step = nco_step(((int32_t)lo_khz - (int32_t)center_khz) * 1000);
  #endif
 -    tune->resampler_step = narrow ? RXDFE_RESAMPLER_STEP_17M : RXDFE_RESAMPLER_STEP;
-+    /* HT40 captures two adjacent 20 MHz halves around the tuned center. */
++    /* HT40 receives two adjacent 20 MHz halves around the tuned center. */
 +    oi_split = narrow;
 +    if (oi_split) tune->nco_step = nco_step(10000000);
 +    tune->resampler_step = RXDFE_RESAMPLER_STEP;

@@ -70,7 +70,7 @@ class CaptureRing(NamedTuple):
         return self.base + self.length
 
 
-# Both profiles consume the same 23-tile capture ring.
+# Both profiles consume the same 23-tile sample ring.
 RING = CaptureRing(N3_Q3_RING_BASE, 23)
 assert RING.length == N3_Q3_RING_BYTES
 

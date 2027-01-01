@@ -252,7 +252,7 @@ API void DuQuickBarBarRunningModelController_onUpdateRecording(void *self, void 
     if (original) original(self, sender);
 }
 
-/* At the stock record command only. Leave capture/photo and commands
+/* At the stock record command only. Leave photo and other commands
  * from other controls alone. No filesystem, Binder or waits on EW. */
 static bool request_panel(void *self, void *sender, const char *widget)
 {

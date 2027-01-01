@@ -13,7 +13,7 @@
 </div>
 
 > [!WARNING]
-> **Alpha 版仅供静止台架测试，禁止用于飞行。** OpenIPC 会临时占用 DJI 射频。请断开飞行器，保持供电与散热，停用其他占用射频的模组。若切回 DJI 失败，可能需要关机再开机。
+> **Alpha 版仅供静止台架测试，禁止用于飞行。** OpenIPC 会在当前台架会话中临时使用 N3 内置接收链路。请让飞行器保持断电，保持设备供电与散热，并关闭其他无线模组。若切回 DJI 失败，可能需要关机再开机。
 
 ## 戴上眼镜，怎么用？
 
@@ -59,7 +59,7 @@
 
 - **眼镜**仅支持 DJI Goggles N3（`zv300`），固件 **`01.00.0900`**，内部版本 `29024`。
 - **客户端**请选用明确列出 **Goggles N3** 的 [Tinkerglass](https://github.com/tinkerglass-org/tinkerglass) 版本。只列出 Goggles 3 的客户端无法安装本模组。
-- **发射端**需要符合[下方参数](#接收参数)的 OpenIPC 设备，以及对应的 **64 字节地面端密钥 `gs.key`**。安装包不附带密钥。
+- **发射端**需要符合[下方参数](#接收参数)的 OpenIPC 设备，以及对应的 **64 字节配对文件 `gs.key`**。安装包不附带 `gs.key` 文件。
 
 ### 安装与配对
 
@@ -67,9 +67,9 @@
 
 2. **用 Tinkerglass 安装。** 通过 USB 连接 N3，进入 **Mods → Add or remove mods → Add Mod from ZIP file**。若看不到 ZIP 入口，在 **More → Developer mode** 勾选 **Show and install untrusted mods**，仅对本次会话生效。选中 ZIP，点 **Review** 核对变更，保留其他需要的模组，再点 **Install**，等待显示 **Mods are running**。
 
-3. **导入接收密钥。** 在尚未启动接收时，打开 **Mods → OpenIPC → 接收密钥**，选择 `gs.key`。已经配对过同一发射端可以跳过。**Saved** 表示文件已上传，配对是否成功以出画为准。
+3. **导入接收配置。** 在尚未启动接收时，打开 **Mods → OpenIPC → 接收配置**，选择 `gs.key`。已经配对过同一发射端可以跳过。**Saved** 表示文件已上传，配对是否成功以出画为准。
 
-4. **开始接收。** 在眼镜的「状态」页选「切换」，确认 **OpenIPC**。首次默认 **CH161（5805 MHz）、20 MHz**。即使显示「等待视频信号」，也能进「图传 → 飞手」调整频率和带宽。WFB 会话验证成功并收到完整视频关键帧后，画面就会出现。
+4. **开始接收。** 在眼镜的「状态」页选「切换」，确认 **OpenIPC**。首次默认 **CH161（5805 MHz）、20 MHz**。即使显示「等待视频信号」，也能进「图传 → 飞手」调整频率和带宽。WFB 会话验证成功并收到完整视频帧后，画面就会出现。
 
 **切回 DJI** 时，在「状态 → 切换」中选择原来的 DJI 机型并确认。原有配对设置会保留。
 
@@ -90,8 +90,8 @@
 | --- | --- |
 | 主信道 | CH100–144（5500–5720 MHz）或 CH149–177（5745–5885 MHz），组内步长为 4 |
 | 带宽 | 默认 **20 MHz**，ANT2 + ANT3 双路分集。**40 MHz** 为实验支持 |
-| 射频 | MCS1，长保护间隔（Long GI），STBC 1，LDPC 1 |
-| WFB-ng | Link ID `7669206`，无线端口 `0`，匹配的 `gs.key` |
+| 物理层 | MCS1，长保护间隔（Long GI），STBC 1，LDPC 1 |
+| WFB-ng | Link ID `7669206`，无线端口 `0`，匹配的 `gs.key` 配对文件 |
 | 视频 | H.265 / HEVC Main，8 位，1920 × 1080，60 fps，RTP 载荷类型 `97` |
 
 **发射端显示 CH161、HT40−，眼镜怎么选？** 选择 **CH161（5805 MHz）** 和 **40 MHz**。眼镜会自动配上相邻的 CH157。合并后的中心频率是 5795 MHz，菜单里按主信道选即可。
@@ -101,7 +101,7 @@
 <details>
 <summary><strong>一直显示「连接 OpenIPC 中」，或者画面突然断了，怎么办？</strong></summary>
 
-保持选中 OpenIPC，确认发射端正在发送视频。先在「图传 → 飞手」核对主信道和带宽，再按上表检查 WFB 的 Link ID、端口和视频格式。如果换了发射端，先退出接收，再导入匹配的地面端密钥。信号恢复后，眼镜会等到下一幅能解码的完整画面。
+保持选中 OpenIPC，确认发射端正在发送视频。先在「图传 → 飞手」核对主信道和带宽，再按上表检查 WFB 的 Link ID、端口和视频格式。如果换了发射端，先退出接收，再导入匹配的 `gs.key` 配对文件。信号恢复后，眼镜会等到下一幅能解码的完整画面。
 
 </details>
 <details>
@@ -127,11 +127,11 @@
 
 独立版 **v0.4.20** 已通过构建、视频处理和安装计划的自动检查。**这一版还没有完成真机验收**，冷启动、断流恢复与切回 DJI 都需要实测。可查看 [Tinkerglass 上游审核进度](https://github.com/tinkerglass-org/tinkerglass-mods/issues/82)。
 
-欢迎[反馈台架结果](https://github.com/xixiha5230/tinkerglass-mod-openipc/issues/new)。请写明固件、模组版本、发射参数、操作步骤和「状态」页提示。请勿上传密钥、录像或完整设备报告。
+欢迎[反馈台架结果](https://github.com/xixiha5230/tinkerglass-mod-openipc/issues/new)。请写明固件、模组版本、发射参数、操作步骤和「状态」页提示。请勿上传配对文件、录像或完整设备报告。
 
 ## 视频怎么进到眼镜里？
 
-CEVA DSP 直接读取 N3 的射频采样。M7 通过内部 USB 把解调结果送到 A55 纠错。[wfb-ng](https://github.com/svpcom/wfb-ng) 和 [FFmpeg](https://ffmpeg.org/) 还原视频流，再由 N3 硬件解码，画面显示在原厂菜单下方的视频层。
+CEVA DSP 直接读取 N3 接收链路的采样数据。M7 通过内部 USB 把处理结果送到 A55 纠错。[wfb-ng](https://github.com/svpcom/wfb-ng) 和 [FFmpeg](https://ffmpeg.org/) 还原视频流，再由 N3 硬件解码，画面显示在原厂菜单下方的视频层。
 
 [模组清单](mod.json)采用 Schema 3，适配 [Tinkerglass SDK 1.10.0](https://github.com/tinkerglass-org/tinkerglass/tree/225afd69600212cc01c75268bb93a778d896824b)，依赖 `core.menu` 和 `core.display` 1.x。
 

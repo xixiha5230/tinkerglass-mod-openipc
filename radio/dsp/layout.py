@@ -39,7 +39,7 @@ DETAIL_MIN_SCORE = 1 << 19
 FAINT_SCORE_LIMIT = 1 << 16
 assert 0 < FAINT_SCORE_LIMIT < DETAIL_MIN_SCORE
 
-# Keep signed LLRs in CEVA's native 32-bit lanes, outside the capture
+# Keep signed LLRs in CEVA's native 32-bit lanes, outside the sample
 # scratch and the compact active-edge min-sum workspace.
 N3_PHY_SOFT_DMEM = 0x00048000
 N3_PHY_SOFT_LANES = 196 * 104

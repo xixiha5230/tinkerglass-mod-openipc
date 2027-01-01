@@ -80,9 +80,9 @@ static inline uint32_t meter_value(struct meter_sample s, uint64_t token, uint64
 #include <sys/un.h>
 
 /* Lightweight VIDEO0 pulses carry the most recent one-second bitrate.
- * No file writes or image data. There is no command
- * channel. The kernel passes sender credentials. Match the exact viewer
- * owning the active selection. Measurement failures never block playback. */
+ * No file writes or image data. There is no command channel. The kernel
+ * provides sender process metadata. Match the exact viewer associated with
+ * the active selection. Measurement failures never block playback. */
 static inline socklen_t meter_address(struct sockaddr_un *to, unsigned ui)
 {
     memset(to, 0, sizeof *to);

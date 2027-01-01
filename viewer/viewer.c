@@ -172,7 +172,7 @@ static int receive_mpdu(int fd)
 
 /* Keep the supervisor independent of WFB, OMX and the UI. The anonymous
  * pipe is private to one selection. Its only writer is the USB worker.
- * Radio handback must finish before the selection lock is released. */
+ * Receiver restoration must finish before the selection lock is released. */
 static int onboard(unsigned width)
 {
     int mpdu[2];

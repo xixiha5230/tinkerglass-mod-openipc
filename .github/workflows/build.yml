@@ -82,4 +82,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/tinkerglass-mod-zv300.zip dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "OpenIPC $GITHUB_REF_NAME · DJI Goggles N3" \
-            --notes 'Alpha for stationary bench use only. Do not fly. Targets N3 firmware 01.00.0900 and Tinkerglass SDK 1.10.0. Install the intact tinkerglass-mod-zv300.zip in Tinkerglass. Bring your own matching 64-byte gs.key. Default CH161 (5805 MHz), 20 MHz. HT40 is experimental. Automated checks cover the build and offline installation plan. They do not validate operation on goggles.'
+            --notes 'Alpha for stationary bench use only. Do not fly. Targets N3 firmware 01.00.0900 and Tinkerglass SDK 1.10.0. Install the intact tinkerglass-mod-zv300.zip in Tinkerglass. Use a matching 64-byte gs.key pairing file. Default CH161 (5805 MHz), 20 MHz. HT40 is experimental. Automated checks cover the build and offline installation plan. They do not validate operation on goggles.'

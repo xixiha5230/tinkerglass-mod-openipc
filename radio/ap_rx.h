@@ -13,7 +13,7 @@
 #define OI_DSP_PAGE(type, address) ((volatile struct type *)(uintptr_t)(S2_DSP_MEM_GLOBAL + (address)))
 _Static_assert(S2_IQ_RING_SAFE_BASE == 0x73280000u, "Q3 native ring");
 _Static_assert(S2_DSP_MEM_GLOBAL == 0x72000000u, "Q3 local SRAM");
-/* The capture ring ends at base+0x8a000. Use the upper portion of the
+/* The sample ring ends at base+0x8a000. Use the upper portion of the
  * OpenOFDM stream's USB staging area, with a guard on both sides. */
 #define OI_SEND_BASE (S2_IQ_RING_SAFE_BASE + 0x8b000u)
 _Static_assert(OI_SEND_BASE >= S2_IQ_RING_SAFE_BASE + OI_RING_BYTES &&

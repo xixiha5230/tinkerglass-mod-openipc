@@ -3,7 +3,7 @@
 
 A single DMA word pair holds simultaneous observations. Estimate a flat
 phase on decimated pairs, then rotate and add during the existing transpose.
-Hold the weights throughout a captured window, including its HT header.
+Hold the weights throughout a sample window, including its HT header.
 """
 
 from __future__ import annotations
@@ -124,7 +124,7 @@ def select(a: ca.CevaAsm) -> None:
 
 
 def _decision(a: ca.CevaAsm) -> None:
-    """Output Q14 ANT2 and ANT3 weights in a0/a1 for either capture format."""
+    """Output Q14 ANT2 and ANT3 weights in a0/a1 for either input format."""
     rx._negative(a, 10, "div_vertical")
     _sector(a, vertical=False)
     a.label("div_vertical")

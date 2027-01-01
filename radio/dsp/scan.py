@@ -424,7 +424,7 @@ def _emit_train_metric(asm: ca.CevaAsm, no_update: str, offset_if: bool) -> None
 
 
 def _emit_stf_dc_guard(asm: ca.CevaAsm, no_update: str) -> None:
-    """Bypass DC-like trains before the earliest run wins the L-LTF search."""
+    """Skip DC-like trains before the earliest run wins the L-LTF search."""
     # A static offset has nonnegative real lag-16 correlation. Other
     # phases can skip the extra check. Leave the two hop streams alone.
     asm.mov_d_to_r(8, 2)

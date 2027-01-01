@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""OP34 to A55 handoff. Never publish a demapped packet as a valid MPDU."""
+"""OP34 to A55 export. Never publish a demapped packet as a valid MPDU."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from . import resident as rx
 
 DEMAPPED = 4
 VECTORS = (layout.N3_PHY_SOFT_LANES + 127) // 128
-# Private only after the last symbol pair. The next packet can use this
-# memory while M7 still owns the preceding packet in the decoded-bit area.
+# Reserved only after the last symbol pair. The next packet can reuse this
+# region while M7 still holds the preceding packet in the decoded-bit area.
 PRIVATE = 0x30000
 OUTBOX = 0x60000
 assert VECTORS == 160 and PRIVATE + VECTORS * 64 <= rx.LOW

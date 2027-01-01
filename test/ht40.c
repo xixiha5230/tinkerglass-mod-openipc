@@ -12,7 +12,7 @@ int main(void)
         assert(2 * words == oi_wide_samples(n));
     }
 
-    /* An empty capture must not turn into a valid MPDU in either orientation. */
+    /* An empty input must not turn into a valid MPDU in either orientation. */
     uint32_t samples[HT40_MAX_WORDS] = {0};
     uint8_t output[1271];
     assert(ht40_decode(samples, 1271, 0, output) != SOFT_VALID);

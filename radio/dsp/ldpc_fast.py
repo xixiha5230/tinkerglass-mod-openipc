@@ -21,7 +21,7 @@ COPY1_BYTES = QC_Z * 4
 
 # In Q3 the decoder inputs are clipped to 24, repeated at most once,
 # or 31 for shortened bits. Each variable has at most 12 checks.
-# Even allowing +/-127 injected inputs, |posterior| <= 127 + 12*31.
+# Even with +/-127 input perturbations, |posterior| <= 127 + 12*31.
 # Removing the previous message leaves at most eleven incident checks.
 # Keep all evidence in signed halfwords and saturate only the check
 # messages. Neither the 13*x+8 scale nor a difference can overflow.

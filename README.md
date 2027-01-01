@@ -13,11 +13,11 @@ Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its ow
 </div>
 
 > [!WARNING]
-> **Alpha for stationary bench testing only. Do not fly.** OpenIPC temporarily takes over the DJI radio. Disconnect aircraft, keep the equipment powered and cooled, and stop other radio mods. Returning to DJI may require a power cycle.
+> **Alpha for stationary bench testing only. Do not fly.** OpenIPC temporarily uses the N3 internal receiver path for the bench session. Power off the aircraft, keep the equipment powered and cooled, and close other wireless modules. Returning to DJI may require a power cycle.
 
 ## Inside the goggles
 
-These menus were captured on an N3 running **v0.4.19**. The controls shown here use the same code in v0.4.20. We captured only the UI and placed it over a single AI-generated landscape. The red OTG notice comes from the USB connection.
+These menus were recorded on an N3 running **v0.4.19**. The controls shown here use the same code in v0.4.20. The screenshots show only the UI and are placed over a single AI-generated landscape. The red OTG notice comes from the USB connection.
 
 <table>
   <tr>
@@ -59,7 +59,7 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 - **Goggles** — DJI Goggles N3 (`zv300`), firmware **`01.00.0900`**, build `29024`. This is the only target for this release.
 - **Client** — use a [Tinkerglass](https://github.com/tinkerglass-org/tinkerglass) build that lists **Goggles N3**. A client that lists only Goggles 3 cannot install this mod.
-- **Camera** — an OpenIPC transmitter using the [profile below](#receiver-settings) and its matching **64-byte ground-station key** (`gs.key`). The ZIP contains no keys.
+- **Camera** — an OpenIPC transmitter using the [profile below](#receiver-settings) and its matching **64-byte pairing file** (`gs.key`). The ZIP contains no pairing files.
 
 ### Install and pair
 
@@ -67,9 +67,9 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 2. **Install in Tinkerglass.** Connect the N3 over USB. Open **Mods → Add or remove mods → Add Mod from ZIP file**. If the ZIP option is hidden, enable **More → Developer mode → Show and install untrusted mods** for this session. Select the ZIP, choose **Review**, keep any other mods you want, then **Install**. Wait for **Mods are running**.
 
-3. **Pair once.** With the receiver idle, open **Mods → OpenIPC** and import `gs.key` under **接收密钥**. Skip this if already paired to the same transmitter. **Saved** confirms the upload. A live picture confirms the match.
+3. **Pair once.** With the receiver idle, open **Mods → OpenIPC** and import `gs.key` under **接收配置**. Skip this if already paired to the same transmitter. **Saved** confirms the upload. A live picture confirms the match.
 
-4. **Start receiving.** Open **Status**, choose **Switch** and confirm **OpenIPC**. The initial setting is **CH161 (5805 MHz), 20 MHz**. You can adjust both under **Transmission → Pilot** while waiting for video. The picture appears after an authenticated WFB session and a complete keyframe.
+4. **Start receiving.** Open **Status**, choose **Switch** and confirm **OpenIPC**. The initial setting is **CH161 (5805 MHz), 20 MHz**. You can adjust both under **Transmission → Pilot** while waiting for video. The picture appears after a validated WFB session and a complete frame.
 
 **To return to DJI**, confirm your original model under **Status → Switch**. The mod leaves DJI pairing settings intact.
 
@@ -90,8 +90,8 @@ Start with **20 MHz** so both antenna paths receive the same channel. **Transmis
 | --- | --- |
 | Primary channel | CH100–144 (5500–5720 MHz) or CH149–177 (5745–5885 MHz), in steps of four |
 | Width | **20 MHz** with ANT2 + ANT3 diversity by default. **40 MHz** is experimental |
-| Radio | MCS1, long guard interval, STBC 1, LDPC 1 |
-| WFB-ng | Link ID `7669206`, radio port `0`, matching `gs.key` |
+| PHY | MCS1, long guard interval, STBC 1, LDPC 1 |
+| WFB-ng | Link ID `7669206`, radio port `0`, matching `gs.key` pairing file |
 | Video | H.265 / HEVC Main, 8-bit, 1920 × 1080 at 60 fps, RTP payload type `97` |
 
 **Which channel do I choose for HT40−?** If your transmitter reports `CH161 HT40-`, select **CH161 (5805 MHz)** and **40 MHz**. The N3 adds CH157 automatically. The pair is centered on 5795 MHz, while the menu shows the primary channel.
@@ -101,7 +101,7 @@ Start with **20 MHz** so both antenna paths receive the same channel. **Transmis
 <details>
 <summary><strong>It says “Connecting” or the picture disappeared. What should I check?</strong></summary>
 
-Leave OpenIPC selected. Confirm the transmitter is sending, then check the primary channel and width in **Transmission → Pilot**. Check the WFB link ID, radio port and HEVC profile against the table. If you changed transmitters, import the matching ground key while the receiver is idle. After a signal interruption the receiver waits for a decodable picture.
+Leave OpenIPC selected. Confirm the transmitter is sending, then check the primary channel and width in **Transmission → Pilot**. Check the WFB link ID, radio port and HEVC profile against the table. If you changed transmitters, import the matching `gs.key` pairing file while the receiver is idle. After a signal interruption the receiver waits for a decodable picture.
 
 </details>
 <details>
@@ -123,15 +123,15 @@ After losing the signal, open **Settings → Safety → Find My Drone** on the g
 
 ## What has been tested
 
-Earlier N3 builds received live video on the internal radio while the stock interface stayed active. On 0.4.14, video continued while brightness was changed and restored. On 0.4.18, matching both ends at 20 → 40 → 20 MHz brought the picture back after each change. Those short runs showed dropped frames.
+Earlier N3 builds received live video on the internal receiver while the stock interface stayed active. On 0.4.14, video continued while brightness was changed and restored. On 0.4.18, matching both ends at 20 → 40 → 20 MHz brought the picture back after each change. Those short runs showed dropped frames.
 
 The standalone **v0.4.20** has passed automated build, stream and installation-plan checks. **It still needs verification on physical goggles**, including cold startup, recovery and return to DJI. Follow the [Tinkerglass review](https://github.com/tinkerglass-org/tinkerglass-mods/issues/82).
 
-**[Report a bench result](https://github.com/xixiha5230/tinkerglass-mod-openipc/issues/new)** with your firmware, mod version, transmitter profile, steps and what appeared in Status. Keep keys, recordings and full device reports private.
+**[Report a bench result](https://github.com/xixiha5230/tinkerglass-mod-openipc/issues/new)** with your firmware, mod version, transmitter profile, steps and what appeared in Status. Keep pairing files, recordings and full device reports private.
 
 ## Under the hood
 
-The CEVA DSP reads samples directly from the N3 radio. The M7 streams results over internal USB to the A55 for error correction. [wfb-ng](https://github.com/svpcom/wfb-ng) and [FFmpeg](https://ffmpeg.org/) recover the video stream, then the N3 hardware decoder feeds the stock video layer beneath the menus.
+The CEVA DSP reads signal samples directly from the N3 receiver. The M7 streams results over internal USB to the A55 for error correction. [wfb-ng](https://github.com/svpcom/wfb-ng) and [FFmpeg](https://ffmpeg.org/) recover the video stream, then the N3 hardware decoder feeds the stock video layer beneath the menus.
 
 The [mod manifest](mod.json) uses schema 3 and targets [Tinkerglass SDK 1.10.0](https://github.com/tinkerglass-org/tinkerglass/tree/225afd69600212cc01c75268bb93a778d896824b) with `core.menu` and `core.display` 1.x.
 

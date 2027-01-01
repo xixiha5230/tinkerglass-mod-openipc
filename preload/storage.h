@@ -41,7 +41,7 @@ static inline enum stock_target panel_target(void *handle, volume_reader read)
 
 #ifdef __ANDROID__
 /* On this N3 the stock storage slot called INTERNAL is the card. Check
- * the actual removable partition, both mount flags and USB ownership.
+ * the actual removable partition, both mount flags and USB device state.
  * Do not create /DCIM or try another volume on failure. */
 static inline enum panel_card physical_card(void)
 {

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Receiver for the stock-UI Tinkerglass session. A separate supervisor
- * owns the lock and returns the radio on cancellation or worker death. */
+ * holds the lock and restores the stock receiver path on cancellation or
+ * worker death. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <inttypes.h>
@@ -156,7 +157,7 @@ static int run(void)
         if (!oi_restart_allowed(rc, &last, now, restarting) || !same_viewer() ||
             !property("dji.sdrs_agent_service", "0") || !assets() || !same_viewer()) break;
         /* oi_receive has drained its threads and closed the USB interface.
-         * Leave the radio lock, MPDU pipe, WFB session and video plane in
+         * Leave the receiver lock, MPDU pipe, WFB session and video plane in
          * place. Only the DSP reboots through the normal OpenOFDM path.
          * The supervisor still requires fresh progress within 4.5 s. */
         restarting = session_ms();
@@ -164,9 +165,9 @@ static int run(void)
     return rc ? 5 : 0;
 }
 
-/* Parent never runs a decoder or a blocking radio read. It handles
+/* Parent never runs a decoder or a blocking receiver read. It handles
  * viewer cancellation, a wedged loader and an AP that goes silent.
- * The loss of RF packets alone leaves the receiver up indefinitely. */
+ * The loss of receiver packets alone leaves the receiver up indefinitely. */
 static int supervise(int readfd, pid_t pid)
 {
     int status = 0;

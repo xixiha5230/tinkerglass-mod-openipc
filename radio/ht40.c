@@ -165,7 +165,7 @@ static inline int8_t metric(float x)
 
 /* The finite RXDFE and rate-conversion filters pass some energy from
  * the adjacent 20 MHz segment. Its image folds onto the same FFT bin
- * in the other branch. Estimate leakage from independent data tones,
+ * in the other branch. Estimate adjacent-segment coupling from independent data tones,
  * excluding the training symbols, then subtract it from training too. */
 static void suppress_image(struct cpx z[][114], unsigned n)
 {

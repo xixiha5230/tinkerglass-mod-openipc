@@ -42,8 +42,8 @@ static inline bool internal_channel(unsigned ch)
     return ch >= 100 && channel_supported(ch);
 }
 
-/* User-provided WFB ground-station key. Never read a link, a shared
- * file, an arbitrary path from a stream, or a key from the package. */
+/* User-provided WFB pairing file (gs.key). Never read a link, a shared
+ * file, an arbitrary path from a stream, or a file from the package. */
 static inline int session_key(const char *dir)
 {
     if (!dir || !*dir) return -1;
@@ -69,8 +69,8 @@ static inline int session_open(const char *path, int options)
     return -1;
 }
 
-/* A deliberate handoff of the internal receiver. The supervisor holds
- * this lock across the radio worker lifetime and the return to DJI. A
+/* A deliberate transition of the internal receiver. The supervisor holds
+ * this lock across the receiver worker lifetime and the return to DJI. A
  * stale file, the wrong channel or a previous viewer is never sufficient. */
 #define OPENIPC_RADIO_CTL "rf.lock"
 static inline bool radio_file(int fd)
