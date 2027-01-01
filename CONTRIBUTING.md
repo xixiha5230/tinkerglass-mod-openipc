@@ -49,7 +49,7 @@ From the directory containing both downloaded files, replace the tag below with 
 shasum -a 256 -c SHA256SUMS
 gh attestation verify tinkerglass-mod-zv300.zip \
   --repo xixiha5230/tinkerglass-mod-openipc \
-  --source-ref refs/tags/v0.4.20 \
+  --source-ref refs/tags/v0.4.22 \
   --signer-workflow xixiha5230/tinkerglass-mod-openipc/.github/workflows/build.yml
 ```
 

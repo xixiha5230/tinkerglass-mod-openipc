@@ -8,16 +8,18 @@
 
 Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its own antennas and decodes 1080p HEVC in hardware. You can watch without an external Wi-Fi adapter or a computer.
 
-**[简体中文](README.zh-CN.md)** · **[Download v0.4.20](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.20)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
+**[简体中文](README.zh-CN.md)** · **[Download v0.4.22](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.22)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
 
 </div>
 
 > [!WARNING]
 > **Alpha for stationary bench testing only. Do not fly.** OpenIPC temporarily uses the N3 internal receiver path for the bench session. Power off the aircraft, keep the equipment powered and cooled, and close other wireless modules. Returning to DJI may require a power cycle.
+>
+> **Save any Find My Drone clip you need before testing.** After two seconds of stable OpenIPC video, the stock background recorder can replace the previous clip, even without a microSD card or a manual recording.
 
 ## Inside the goggles
 
-These menus were recorded on an N3 running **v0.4.19**. The controls shown here use the same code in v0.4.20. The screenshots show only the UI and are placed over a single AI-generated landscape. The red OTG notice comes from the USB connection.
+These menus were recorded on an N3 running **v0.4.19**. The screenshots show only the UI and are placed over a single AI-generated landscape. The red OTG notice comes from the USB connection.
 
 <table>
   <tr>
@@ -63,7 +65,7 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 ### Install and pair
 
-1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.20/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.20/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
+1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.22/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.22/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
 
 2. **Install in Tinkerglass.** Connect the N3 over USB. Open **Mods → Add or remove mods → Add Mod from ZIP file**. If the ZIP option is hidden, enable **More → Developer mode → Show and install untrusted mods** for this session. Select the ZIP, choose **Review**, keep any other mods you want, then **Install**. Wait for **Mods are running**.
 
@@ -86,7 +88,7 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 Start with **20 MHz** so both antenna paths receive the same channel. **Transmission → Pilot** and **Tinkerglass → OpenIPC** share the same receiver settings. Changing them leaves the transmitter untouched.
 
-Starting with **v0.4.22-alpha.21**, the goggles' **tinkerglass → Mods → OpenIPC** page shows **Band**, **Frequency** and **Bandwidth**. These labels work with the console's built-in fonts. The stock DJI transmission menu keeps its Chinese labels.
+In **v0.4.22**, the goggles' **tinkerglass → Mods → OpenIPC** page shows **Band**, **Frequency** and **Bandwidth**. These labels work with the console's built-in fonts. The stock DJI transmission menu keeps its Chinese labels.
 
 | Match on both ends | Bench profile |
 | --- | --- |
@@ -117,7 +119,7 @@ The bitrate comes from HEVC data sent to the decoder. The quality bars reflect m
 
 **Manual recording** uses the DJI Quick Bar and requires live video and a writable microSD card. Use the same button to stop. Automatic recording to the card is not implemented.
 
-**Find My Drone** is separate. The v0.4.20 download does not create these clips. On the v0.4.22 development branch the goggles start the stock background recorder after two seconds of stable video. Opening menus or adjusting brightness keeps the recording running. The clean video feed excludes the goggles' menus. **This can replace your previous Find My Drone clip** even if you never start a manual recording.
+**Find My Drone** uses the stock background recorder. It starts after two seconds of stable OpenIPC video. Opening menus or adjusting brightness keeps the recording running. The clean video feed excludes the goggles' menus. **This can replace your previous Find My Drone clip** even if you never start a manual recording.
 
 After signal loss, open **Settings → Safety → Find My Drone**. If the item is gray, wait for the goggles to finish saving the clip and the text to brighten before pressing OK. The goggles determine the duration, usually around 30 seconds. Exit playback to resume reception on the same channel.
 
@@ -127,7 +129,7 @@ After signal loss, open **Settings → Safety → Find My Drone**. If the item i
 
 Earlier N3 builds received live video on the internal receiver while the stock interface stayed active. On 0.4.14, video continued while brightness was changed and restored. On 0.4.18, matching both ends at 20 → 40 → 20 MHz brought the picture back after each change. Those short runs showed dropped frames.
 
-The standalone **v0.4.20** has passed automated build, stream and installation-plan checks. **It still needs verification on physical goggles**, including cold startup, recovery and return to DJI. Follow the [Tinkerglass review](https://github.com/tinkerglass-org/tinkerglass-mods/issues/82).
+We bench-tested pre-release builds of **v0.4.22** on N3 firmware **01.00.0900**. After a reboot, we simulated signal loss by changing the receive channel. Find My Drone played a 28-second clip to the end. After reception resumed, it played a new 20-second clip. Pause, resume, early exit and switching back to DJI also worked. We did not test transmitter power loss or flight.
 
 **[Report a bench result](https://github.com/xixiha5230/tinkerglass-mod-openipc/issues/new)** with your firmware, mod version, transmitter profile, steps and what appeared in Status. Keep pairing files, recordings and full device reports private.
 

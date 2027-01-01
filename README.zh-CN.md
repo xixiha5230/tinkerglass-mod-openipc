@@ -8,16 +8,18 @@
 
 在原厂「选择机型」里选 OpenIPC，N3 就能用自带天线接收 WFB-ng 图传，硬件解码 1080p HEVC。无需外接网卡，也不用电脑转发视频。
 
-**[English](README.md)** · **[下载 v0.4.20](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.20)** · [首次出画](#首次出画) · [接收参数](#接收参数)
+**[English](README.md)** · **[下载 v0.4.22](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.22)** · [首次出画](#首次出画) · [接收参数](#接收参数)
 
 </div>
 
 > [!WARNING]
 > **Alpha 版仅供静止台架测试，禁止用于飞行。** OpenIPC 会在当前台架会话中临时使用 N3 内置接收链路。请让飞行器保持断电，保持设备供电与散热，并关闭其他无线模组。若切回 DJI 失败，可能需要关机再开机。
+>
+> **测试前请先备份需要保留的「找飞机视频」。** OpenIPC 收到稳定图传 2 秒后，原厂后台录像就可能覆盖上一个片段，即使没有插入 microSD 卡或手动开启录像。
 
 ## 戴上眼镜，怎么用？
 
-菜单截自运行 **v0.4.19** 的 N3，图中的选机、频率、带宽和状态控件与 v0.4.20 使用相同的代码。截图只采集了界面层，背景统一使用 AI 生成的山湖插画。红色 OTG 提示来自截图时的 USB 连接。
+菜单截自运行 **v0.4.19** 的 N3。截图只采集了界面层，背景统一使用 AI 生成的山湖插画。红色 OTG 提示来自截图时的 USB 连接。
 
 <table>
   <tr>
@@ -63,7 +65,7 @@
 
 ### 安装与配对
 
-1. **下载模组。** 获取 [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.20/tinkerglass-mod-zv300.zip) 和 [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.20/SHA256SUMS)，[核对校验值与构建来源](CONTRIBUTING.md#verify-a-release)。保留 ZIP 原样，无需解压。
+1. **下载模组。** 获取 [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.22/tinkerglass-mod-zv300.zip) 和 [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.22/SHA256SUMS)，[核对校验值与构建来源](CONTRIBUTING.md#verify-a-release)。保留 ZIP 原样，无需解压。
 
 2. **用 Tinkerglass 安装。** 通过 USB 连接 N3，进入 **Mods → Add or remove mods → Add Mod from ZIP file**。若看不到 ZIP 入口，在 **More → Developer mode** 勾选 **Show and install untrusted mods**，仅对本次会话生效。选中 ZIP，点 **Review** 核对变更，保留其他需要的模组，再点 **Install**，等待显示 **Mods are running**。
 
@@ -86,7 +88,7 @@
 
 建议先用 **20 MHz**，让两路天线接收同一频道。「图传 → 飞手」与「Tinkerglass → OpenIPC」共用同一份接收设置。修改眼镜参数不会改变发射端配置。
 
-从 **v0.4.22-alpha.21** 起，眼镜的 **tinkerglass → Mods → OpenIPC** 用 **Band**（频段）、**Frequency**（接收频率）和 **Bandwidth**（信道带宽），避免缺少汉字的面板字体显示问号。DJI 原厂图传菜单仍显示中文。
+从 **v0.4.22** 起，眼镜的 **tinkerglass → Mods → OpenIPC** 用 **Band**（频段）、**Frequency**（接收频率）和 **Bandwidth**（信道带宽），避免缺少汉字的面板字体显示问号。DJI 原厂图传菜单仍显示中文。
 
 | 项目 | 台架配置 |
 | --- | --- |
@@ -117,7 +119,7 @@
 
 **普通录像**使用原厂快捷栏手动开始和停止，需要有效视频和可写的 microSD 卡。目前没有接入自动开录。
 
-**找飞机视频**独立运行。下载版 v0.4.20 不会生成这类片段。开发版 v0.4.22 收到稳定图传 2 秒后，会启用 DJI 原厂后台录像。打开菜单、调亮度、进设置时继续录制，眼镜菜单不会出现在视频里。**即使没有手动录像，也可能替换上一次的找飞机片段。**
+**找飞机视频**使用 DJI 原厂后台录像。OpenIPC 收到稳定图传 2 秒后，眼镜会自动开始录制。打开菜单、调亮度、进设置时继续录制，眼镜菜单不会出现在视频里。**即使没有手动录像，也可能替换上一次的找飞机片段。**
 
 断流后，在眼镜里打开 **设置 → 安全 → 找飞机视频**。如果这一项还是灰色，等原厂保存好片段、文字变亮后再按确认。回放时长由眼镜决定，约 30 秒。退出回放后，眼镜会继续在原频道等待图传，无需切回 DJI。
 
@@ -127,7 +129,7 @@
 
 早期开发版已在 N3 上用内置射频接收 OpenIPC，原厂菜单全程运行。0.4.14 直播时调高亮度再调回，画面持续更新。0.4.18 将收发两端从 20 MHz 切到 40 MHz，再切回 20 MHz，每次匹配后都恢复了画面。短测中仍观察到掉帧。
 
-独立版 **v0.4.20** 已通过构建、视频处理和安装计划的自动检查。**这一版还没有完成真机验收**，冷启动、断流恢复与切回 DJI 都需要实测。可查看 [Tinkerglass 上游审核进度](https://github.com/tinkerglass-org/tinkerglass-mods/issues/82)。
+**v0.4.22** 的测试版已在固件为 **01.00.0900** 的 N3 上完成台架验证。重启眼镜后，通过切换接收频道模拟断流，「找飞机视频」完整播放了 28 秒的片段。恢复接收后，再次断流时能播放新录制的 20 秒片段。暂停、继续、提前退出和切回 DJI 均正常。未测试发射端断电或实际飞行。
 
 欢迎[反馈台架结果](https://github.com/xixiha5230/tinkerglass-mod-openipc/issues/new)。请写明固件、模组版本、发射参数、操作步骤和「状态」页提示。请勿上传配对文件、录像或完整设备报告。
 
