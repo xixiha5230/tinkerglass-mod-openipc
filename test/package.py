@@ -93,21 +93,30 @@ def verify(path: Path, debug: bool = False, bench: bool = False) -> None:
                 # Only the standalone viewer supplies the local MDC provider.
                 # The menu shares a process with DJI's own media clients.
                 assert (b"mdc_service_start\0" in data) == name.endswith("/bin/viewer"), name
-                if name.endswith("/bin/viewer") and (ndk := os.environ.get("NDK_BIN")):
-                    # build.sh sets NDK_BIN. A string alone would also match an
-                    # import, which cannot override the sender's startup call.
+                if ndk := os.environ.get("NDK_BIN"):
+                    # Check the dynamic exports. A name alone can also be
+                    # present as an import or as a string passed to tg_sym.
                     symbols = subprocess.check_output(
                         [Path(ndk) / "llvm-nm", "-D", "--defined-only", "--format=posix", "-"],
                         input=data,
                     )
-                    assert any(line.startswith(b"mdc_service_start T ") for line in symbols.splitlines()), name
+                    exports = {row.split()[0] for row in symbols.splitlines() if row.split()[1:2] == [b"T"]}
+                    if name.endswith("/bin/viewer"):
+                        assert b"mdc_service_start" in exports, name
                 if name.endswith("openipc.so"):
                     # Each preload exports the same SDK id symbol. A reference to that
                     # symbol in our own instructions may resolve to another preload.
-                    if ndk := os.environ.get("NDK_BIN"):
+                    if ndk:
                         relocs = subprocess.check_output(
                             [Path(ndk) / "llvm-readelf", "--relocs", "-"], input=data)
                         assert b"tg_mod_id" not in relocs, "Interposable module id reference"
+                        # Analog also exports these hooks. tg_sym_next must receive
+                        # our function's address even when Analog is loaded first.
+                        for hook in (b"DuStatusMenuStatusMenuDataSource_At",
+                                     b"DuStatusMenuUavSwitchDataSource_OnGetToSetUavType",
+                                     b"DuStatusMenuUavSwitchDataSource_onCommit",
+                                     b"DuQuickBarRecordCaptureItem_configFrameNumber"):
+                            assert hook in exports and hook not in relocs, (name, hook)
                     markers = (b"OpenIPC recorder fps id=", b"OpenIPC Find My Drone state=",
                                b"OpenIPC switch prompt target=", b"OpenIPC channel confirmed ch=")
                     assert b"OpenIPC recorder rate check failed" in data, name

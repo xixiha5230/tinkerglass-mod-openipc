@@ -8,7 +8,7 @@
 
 Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its own antennas and decodes 1080p HEVC in hardware. You can watch without an external Wi-Fi adapter or a computer.
 
-**[简体中文](README.zh-CN.md)** · **[Download v0.4.26](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.26)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
+**[简体中文](README.zh-CN.md)** · **[Download v0.4.27](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.27)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
 
 </div>
 
@@ -59,13 +59,15 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 ## First picture
 
-- **Goggles** — DJI Goggles N3 (`zv300`). The v0.4.26 ZIP supports **`01.00.0900`** (build `29024`) and **`01.00.1500`** (build `41539`).
+- **Goggles** — DJI Goggles N3 (`zv300`). The v0.4.27 ZIP supports **`01.00.0900`** (build `29024`) and **`01.00.1500`** (build `41539`).
 - **Client** — use a [Tinkerglass](https://github.com/tinkerglass-org/tinkerglass) build that lists **Goggles N3**. A client that lists only Goggles 3 cannot install this mod.
 - **Camera** — an OpenIPC transmitter using the [profile below](#receiver-settings) and its matching **64-byte pairing file** (`gs.key`). The ZIP contains no pairing files.
 
+If you have Analog installed, upgrade OpenIPC to v0.4.27. This fixes a freeze when opening **Status** from the stock DJI menu. You can keep both mods installed.
+
 ### Install and pair
 
-1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.26/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.26/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
+1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.27/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.27/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
 
 2. **Install in Tinkerglass.** Connect the N3 over USB. Open **Mods → Add or remove mods → Add Mod from ZIP file**. If the ZIP option is hidden, enable **More → Developer mode → Show and install untrusted mods** for this session. Select the ZIP, choose **Review**, keep any other mods you want, then **Install**. Wait for **Mods are running**.
 
@@ -141,6 +143,8 @@ After a brief reconnection, the player may show a duration longer than the lates
 </details>
 
 ## What has been tested
+
+**v0.4.27** was tested on an N3 running **01.00.1500** (41539), Tinkerglass `7a625d7` and Analog 0.11.1. The stock aircraft picker showed both OpenIPC and Analog. We started video on CH161, opened Status during reception, returned to DJI and started OpenIPC again. The 10 saved Find My Drone segments contained 1,783 frames over 29.72 seconds at 1080p60. For **01.00.0900** (29024), testing covered host tests and installation previews only.
 
 **A v0.4.26 pre-release build** ran on N3 firmware **01.00.1500** (41539) with Tinkerglass `7a625d7`, CH161, 20 MHz and 1080p60 HEVC. We verified live video, a return to DJI and reception after switching back. After a clean stop, the 10 Find My Drone segments contained 1,743 frames over 29.05 seconds, all at 1080p60. The stock encoder returned to its original 50 fps setting. For **01.00.0900** (29024), this release was checked with host tests and installation previews only.
 

@@ -8,6 +8,12 @@ Start at [mod.json](../mod.json). A release contains one UI library (`openipc.so
 
 Tinkerglass can use either installation layout on 01.00.0900. [The receiver](../radio/receiver_assets.h) matches the running viewer's device and inode to the flat executable or to the viewer in the active versioned tree. It opens the asset directory relative to that installation and verifies all five radio images before using them. A missing or mismatched tree stops startup, even when another installation still has assets on disk.
 
+## Sharing the stock menu
+
+Analog and OpenIPC both extend the Status menu, aircraft selection and Quick Bar. When OpenIPC calls `tg_sym_next`, it identifies the current provider using the address of its own handler. If that address resolves to an earlier provider, the lookup can return OpenIPC again and the UI stops responding.
+
+The preload library uses `-Wl,-Bsymbolic-functions` so internal references to functions defined here stay local. The handlers remain exported and each provider can forward to the next. [The package check](../test/package.py) verifies both the exports and the absence of dynamic relocations for the four shared handlers.
+
 ## Follow a selection
 
 1. [openipc.c](../preload/openipc.c) extends the stock aircraft list through Tinkerglass symbol interposition. It delegates stock items to the next provider. [tile.c](../preload/tile.c) creates the additional item using a 200 × 120 RGBA bitmap. The mod checks the menu ABI before enabling the entry.

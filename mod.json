@@ -3,7 +3,7 @@
   "schema": 3,
   "id": "openipc",
   "name": "OpenIPC",
-  "version": "0.4.26",
+  "version": "0.4.27",
   "summary": "N3 Select Aircraft entry, WFB receiver and hardware HEVC viewer for OpenIPC.",
   "description": "Select OpenIPC in the stock aircraft picker. Uses the N3 internal receiver with a user-supplied WFB pairing file. Waits across signal loss and returns to the previous DJI selection on confirmation. For stationary bench use only.",
   "platforms": {
@@ -61,6 +61,7 @@
         "-Oz",
         "-ffunction-sections",
         "-fdata-sections",
+        "-Wl,-Bsymbolic-functions",
         "-Wl,--gc-sections",
         "-Wl,--pack-dyn-relocs=android",
         "-Wl,--icf=safe"
