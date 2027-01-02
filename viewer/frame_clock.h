@@ -11,7 +11,7 @@
  * Never multiply by a session-wide frame count or replay an old backlog. */
 struct frame_clock {
     uint64_t next, submitted;
-    unsigned remainder, cooldown, spare;
+    unsigned remainder, cooldown, spare, pressure;
     bool adjust;
 #if OPENIPC_DEBUG
     uint64_t resets, catchup, max_hold;
@@ -91,22 +91,28 @@ static inline uint64_t phase_due(struct frame_clock *c, uint64_t now, unsigned a
 {
     if (!edge || now < edge || now - edge > 15000000 || !c->submitted ||
         now < c->submitted || now - c->submitted > 50000 || after >= 3) {
-        c->spare = 0;
+        c->spare = c->pressure = 0;
         return frame_due(c, now, after);
     }
     /* N3 1080p60: allow ~3.45 ms for delivery to the plane and 0.2 ms
      * past its predicted latch. The longest possible hold is 20.317 ms. */
     uint64_t target = next_latch(c->submitted + 3450, edge) + 200;
 
-    /* A sustained lead of 8 ms or two more complete pictures permits
-     * one shorter interval. Keep at least 11 ms between submissions on
-     * this path. Never discard a picture to regain phase. */
+    /* Keep the existing consecutive-lead and backlog triggers. Also
+     * count near-full refresh waits, even if a large picture briefly
+     * interrupts the streak. Count twice when a successor is ready.
+     * Shorter waits drain the count. A missed target clears it. */
     if (target > now + 8000) ++c->spare;
     else c->spare = 0;
+    if (target > now + 13000) c->pressure += after ? 2 : 1;
+    else if (target <= now || c->pressure <= 2) c->pressure = 0;
+    else c->pressure -= 2;
+
+    /* Only advance this picture. Preserve the 11 ms spacing floor. */
     uint64_t due = target;
-    if (c->spare >= 36 || after >= 2) {
+    if (c->spare >= 36 || after >= 2 || c->pressure >= 40) {
         due = now;
-        c->spare = 0;
+        c->spare = c->pressure = 0;
     }
     if (due < c->submitted + 11000) due = c->submitted + 11000;
     if (due < now) due = now;

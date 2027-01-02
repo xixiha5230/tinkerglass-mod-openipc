@@ -17,6 +17,7 @@ from . import (
     diversity,
     exact,
     fft,
+    handoff,
     header,
     ht40,
     ingest,
@@ -253,7 +254,7 @@ def assemble(*, wide: bool) -> tuple[bytes, bytes]:
 
     emit_sub_ddma(asm, is_out=False, label="sub_ddma_in", max_polls=resident.MAX_DMA_POLLS, split=True)
     if wide:
-        emit_sub_ddma(asm, is_out=True, label="wide_stage", max_polls=resident.MAX_DMA_POLLS)
+        emit_sub_ddma(asm, is_out=True, label="usb_stage", max_polls=resident.MAX_DMA_POLLS)
     ldpc.emit_ldpc_subroutines(asm)
     ldpc_fast.emit_fast_ldpc_subroutines(asm, parallel_scan=True)
     fft.emit(asm)
@@ -262,6 +263,7 @@ def assemble(*, wide: bool) -> tuple[bytes, bytes]:
     verify_ack(words, asm.labels)
     if not wide:
         quad.verify(words, asm.labels)
+        handoff.verify(words, asm.labels)
     n3_const_blob = build_n3_const_blob()
     headers = build_header_table(full_size_first=True)
     layouts = build_profile_table()

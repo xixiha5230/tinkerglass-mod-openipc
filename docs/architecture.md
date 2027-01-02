@@ -48,7 +48,9 @@ The [frame clock](../viewer/frame_clock.h) schedules complete pictures on the co
 
 On the N3's 60 Hz panel the [display monitor](../viewer/tg_view.c) periodically brackets one VOP0 configuration interrupt. While video is active it makes up to 21 short reads every six seconds, retrying a failed attempt after 1.5 seconds. It ignores busy locks, [unrecognized counters and wide timing intervals](../include/display_edge.h). Only the monotonic timestamp crosses to the decoder thread. The monitor clears it when video progress stops.
 
-The clock estimates the first refresh available to the previous picture using a 3.45 ms allowance for decoding and display queueing. It aims to submit the next picture 200 µs after that refresh. Two more queued pictures or 36 consecutive frames with over 8 ms to spare allow an earlier submission, with a minimum interval of 11 ms on this path. A backlog of three or more retains immediate catch-up. The scheduler neither skips pictures nor waits for a new keyframe to adjust timing.
+The clock estimates the first refresh available to the previous picture using a 3.45 ms allowance for decoding and display queueing. It aims to submit the next picture 200 µs after that refresh. Two more queued pictures or 36 consecutive frames with over 8 ms to spare allow an earlier submission.
+
+Large frames can interrupt that streak even when most pictures wait nearly a full refresh. A second counter adds one for a predicted wait over 13 ms, or two if another picture is ready. A shorter wait subtracts two down to zero. A missed target, a clock reset or an advance clears the counter. At 40 the clock advances the current picture, subject to the same 11 ms minimum submission interval. This rule can only shorten a scheduled wait. A backlog of three or more retains immediate catch-up. The scheduler submits pictures in order without waiting for a keyframe. Two adjacent pictures may reach the same display refresh.
 
 At startup, after a gap over 50 ms or without a valid observation in the last 15 seconds, the viewer uses its original 60 Hz clock. One or two additional pictures shorten the wait by up to 30 or 500 µs respectively. A VIDEO0 drop with a buffered picture permits one 2 ms adjustment with a 60-frame cooldown. The monitoring path runs in both builds. Per-frame timing reports remain exclusive to Debug.
 
@@ -72,7 +74,9 @@ The Python files in [radio/dsp](../radio/dsp) run **at build time**. They emit C
 
 ## Recovery while watching
 
-The M7 acknowledges a CEVA result after copying it on HT20 or after USB releases the shared buffer on HT40. The DSP keeps both the published result and any completed internal result intact while it waits. It can continue acquiring samples and use two existing snapshot slots. A long delay can still cost packets once those slots fill.
+Both widths use a single USB payload buffer. On HT20 the DSP stages a fixed 10,240-byte block of packed soft decisions by DMA. The M7 checks the result type, length and symbol count. It sends the 64-byte header and only the valid prefix, adding 64 zero bytes when required to end on a short USB packet. Progress and final reports use the header alone. HT20 uses ABI 5 so a host expecting the previous fixed transfer size cannot start a mismatched stream. HT40 retains ABI 4.
+
+The DSP publishes a result only after DMA completes. The M7 acknowledges it after USB releases the shared buffer. The DSP keeps both the published result and any completed internal result intact while it waits. It can continue acquiring samples and use two existing snapshot slots. A long delay can still cost packets once those slots fill.
 
 The original 4,096-loop threshold now increments `ack_long`. A separate limit of 16,640,000 M7 cycle-counter ticks bounds a live but delayed acknowledgement. The firmware checks elapsed ticks across counter wrap, checks a stalled heartbeat independently and reports an impossible forward sequence as `BAD_ACK`. The host never retries that error in place.
 

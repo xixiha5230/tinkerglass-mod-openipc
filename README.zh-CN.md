@@ -8,7 +8,7 @@
 
 在原厂「选择机型」里选 OpenIPC，N3 就能用自带天线接收 WFB-ng 图传，硬件解码 1080p HEVC。无需外接网卡，也不用电脑转发视频。
 
-**[English](README.md)** · **[下载 v0.4.24](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.24)** · [首次出画](#首次出画) · [接收参数](#接收参数)
+**[English](README.md)** · **[下载 v0.4.25](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.25)** · [首次出画](#首次出画) · [接收参数](#接收参数)
 
 </div>
 
@@ -65,7 +65,7 @@
 
 ### 安装与配对
 
-1. **下载模组。** 获取 [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.24/tinkerglass-mod-zv300.zip) 和 [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.24/SHA256SUMS)，[核对校验值与构建来源](CONTRIBUTING.md#verify-a-release)。保留 ZIP 原样，无需解压。
+1. **下载模组。** 获取 [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.25/tinkerglass-mod-zv300.zip) 和 [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.25/SHA256SUMS)，[核对校验值与构建来源](CONTRIBUTING.md#verify-a-release)。保留 ZIP 原样，无需解压。
 
 2. **用 Tinkerglass 安装。** 通过 USB 连接 N3，进入 **Mods → Add or remove mods → Add Mod from ZIP file**。若看不到 ZIP 入口，在 **More → Developer mode** 勾选 **Show and install untrusted mods**，仅对本次会话生效。选中 ZIP，点 **Review** 核对变更，保留其他需要的模组，再点 **Install**，等待显示 **Mods are running**。
 
@@ -86,7 +86,7 @@
 
 ## 接收参数
 
-建议先用 **20 MHz**。当前源码构建的接收器会同时使用 N3 的四路天线，已发布的 v0.4.24 使用 ANT2 和 ANT3。「图传 → 飞手」与「Tinkerglass → OpenIPC」共用同一份接收设置。修改眼镜参数不会改变发射端配置。
+建议先用 **20 MHz**。在这个带宽下，v0.4.25 会同时使用 N3 的四路天线，合并从同一频道收到的信号。「图传 → 飞手」与「Tinkerglass → OpenIPC」共用同一份接收设置。修改眼镜参数不会改变发射端配置。
 
 在眼镜的 **tinkerglass → Mods → OpenIPC** 中调整 **Band**（频段）、**Frequency**（接收频率）和 **Bandwidth**（信道带宽）。DJI 原厂图传菜单仍显示中文。
 
@@ -141,6 +141,8 @@
 </details>
 
 ## 实际验证到了哪一步？
+
+**v0.4.25 发布前测试版**在 N3 静止台架上使用固件 **01.00.0900**、CH161、20 MHz 和 1080p60 HEVC。已确认四路天线均有接收数据，关闭性能诊断后另做了 5 分钟直播验证。播放器会根据屏幕刷新时刻缩短等待解码的时间。相邻两帧可能赶上同一次刷新，屏幕只显示其中一帧。尚未验证接收距离和飞行表现。
 
 **v0.4.24 发布前测试版**在 N3 静止台架上使用固件 **01.00.0900**、CH161、20 MHz 和 1080p60 HEVC。手动录像共 2,072 帧，时长 34.53 秒。「找飞机视频」回放时，画面里的时钟与播放进度同步。调整调度后，诊断版从完整画面入队到提交解码的耗时中位数从 49.75 ms 降至 36.50 ms。这是眼镜内部一个环节的测量结果。普通构建另行验证了直播和切回 DJI。
 

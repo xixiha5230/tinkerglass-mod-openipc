@@ -41,7 +41,7 @@ static void check_phase(void)
     }
     uint64_t now = c.submitted + 300;
     assert(phase_due(&c, now, 0, edge) == c.submitted + 11000);
-    assert(!c.spare);
+    assert(!c.spare && !c.pressure);
     assert(phase_due(&c, now, 2, edge) == c.submitted + 11000);
     assert(phase_due(&c, now, 3, edge) == now);
     c.submitted = edge + 11000;
@@ -64,16 +64,63 @@ static void check_phase(void)
     for (unsigned i = 0; i < sizeof inputs / sizeof *inputs; ++i) {
         now = inputs[i][1];
         c = (struct frame_clock){.next = inputs[i][0] + 16667,
-                                .submitted = inputs[i][0], .spare = 35, .adjust = true};
+                                .submitted = inputs[i][0], .spare = 35, .pressure = 39, .adjust = true};
         struct frame_clock original = c;
         assert(phase_due(&c, now, 1, inputs[i][2]) == frame_due(&original, now, 1));
-        assert(!c.spare && c.next == original.next && c.cooldown == original.cooldown);
+        assert(!c.spare && !c.pressure && c.next == original.next && c.cooldown == original.cooldown);
+    }
+}
+
+static void check_pressure(void)
+{
+    const uint64_t edge = UINT64_C(5000000000);
+    struct frame_clock c = {.submitted = edge + 200};
+    /* A second queued picture lets the clock accelerate before frame 36. */
+    for (unsigned i = 1; i < 20; ++i) {
+        uint64_t target = next_latch(c.submitted + 3450, edge) + 200;
+        c.submitted = phase_due(&c, target - 14000, 1, edge);
+        assert(c.submitted == target && c.pressure == i * 2 && c.spare == i);
+    }
+    uint64_t target = next_latch(c.submitted + 3450, edge) + 200;
+    assert(phase_due(&c, target - 14000, 1, edge) == c.submitted + 11000);
+    assert(!c.pressure && !c.spare);
+
+    /* Jitter drains pressure, a late picture or burst resets it. */
+    assert(phase_due(&c, target - 13001, 0, edge) == target && c.pressure == 1);
+    assert(phase_due(&c, target - 13001, 1, edge) == target && c.pressure == 3);
+    assert(phase_due(&c, target - 13000, 1, edge) == target && c.pressure == 1);
+    assert(phase_due(&c, target - 8000, 0, edge) == target && !c.pressure);
+    c.pressure = 39;
+    assert(phase_due(&c, target, 1, edge) == target && !c.pressure);
+    c.pressure = 39;
+    assert(phase_due(&c, target - 500, 3, edge) == target - 500 && !c.pressure);
+
+    /* At identical input and clock state, the new trigger can only
+     * shorten a hold, including across the 50 ms projection boundary. */
+    for (unsigned phase = 0; phase < 50000; phase += 71) {
+        uint64_t previous = edge + phase;
+        target = next_latch(previous + 3450, edge) + 200;
+        for (unsigned gap = 0; gap <= 50000; gap += 199) {
+            uint64_t now = previous + gap;
+            for (unsigned after = 0; after <= 2; ++after) {
+                c = (struct frame_clock){.submitted = previous, .spare = phase % 36,
+                                         .pressure = gap % 40};
+                uint64_t limit = after == 2 || (c.spare == 35 && target > now + 8000)
+                                     ? now : target;
+                if (limit < previous + 11000) limit = previous + 11000;
+                if (limit < now) limit = now;
+                uint64_t due = phase_due(&c, now, after, edge);
+                assert(due >= now && due >= previous + 11000 && due <= limit);
+                assert(c.pressure < 40 && c.spare < 36);
+            }
+        }
     }
 }
 
 int main(void)
 {
     check_phase();
+    check_pressure();
     struct frame_clock c = {0};
     uint64_t start = UINT64_C(0xffffffff) - 512;
     for (unsigned n = 0; n < 60000; ++n) {

@@ -16,14 +16,12 @@ import ceva_asm as ca
 from . import ingest, layout, profiles, scan
 from . import resident as rx
 from . import window as win
+from .dma import USB_PAYLOAD
 
 MASK = profiles.PROFILE_TABLE + len(profiles.PROFILES) * 8
 PRIVATE = 0x48000
 LAST_HEADERS = rx.ACTIVE_TARGET + 4
 assert LAST_HEADERS + 4 <= rx.OUTBOX
-# The USB header is owned by the AP. Only its fixed, non-overlapping
-# payload window is addressable by this receiver. See ap_rx.h.
-OUTBOX = 0x7330B040
 FORMAT = 5
 COLD = 92  # private OP34 HT20 power-on LDPC self-test
 
@@ -57,9 +55,9 @@ MAX_SAMPLES = max(samples(p.length) for p in profiles.PROFILES)
 STORAGE = 2 * ((MAX_SAMPLES + 63) & ~63)
 assert MAX_SAMPLES == 8480 and STORAGE == 17024
 assert rx.LOW + 2 * rx.BANK <= PRIVATE and PRIVATE + STORAGE <= 0x60000
-assert OUTBOX == ingest.N3_Q3_RING_BASE + 0x8B000 + 64
-assert OUTBOX - 64 >= ingest.N3_Q3_RING_BASE + ingest.N3_Q3_RING_BYTES + 4096
-assert OUTBOX + MAX_SAMPLES * 2 <= 0x73310000 and OUTBOX % 64 == 0
+assert USB_PAYLOAD == ingest.N3_Q3_RING_BASE + 0x8B000 + 64
+assert USB_PAYLOAD - 64 >= ingest.N3_Q3_RING_BASE + ingest.N3_Q3_RING_BYTES + 4096
+assert USB_PAYLOAD + MAX_SAMPLES * 2 <= 0x73310000 and USB_PAYLOAD % 64 == 0
 assert MASK + 512 <= ingest.N3_Q3_RAW_DMEM
 
 
@@ -195,9 +193,9 @@ def commit(a: ca.CevaAsm) -> None:
     rx._negative(a, 5, "rx_bad_slice")
     rx._require_zero(a, 6, "rx_bad_slice")
     a.mov32_d(PRIVATE, 0)
-    a.mov32_d(OUTBOX, 1)
+    a.mov32_d(USB_PAYLOAD, 1)
     a.add(4, 4, 2)
     a.nop(5)
-    a.call_label("wide_stage")
+    a.call_label("usb_stage")
     a.nop(2)
     rx._zero(a, 3, "rx_no_dma")

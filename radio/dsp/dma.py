@@ -3,6 +3,11 @@
 
 import ceva_asm as ca
 
+# The M7 owns the 64-byte USB header immediately before this payload.
+# Both receivers share the same staging area (see ap_rx.h).
+USB_PAYLOAD = 0x7330B040
+DDMA_WRITE = 0x40000000
+
 
 def emit_sub_ddma(
     asm: ca.CevaAsm, is_out: bool, label: str, *, max_polls: int = 0, split: bool = False
@@ -20,7 +25,7 @@ def emit_sub_ddma(
     asm.label(label)
     ext_a = 1 if is_out else 0
     int_a = 0 if is_out else 1
-    ctl = 0x5C000000 if is_out else 0x1C000000
+    ctl = 0x1C000000 | (DDMA_WRITE if is_out else 0)
 
     asm.mov_d_to_r(9, ext_a)  # g1 = ext_addr
     asm.mov12_r(0x01C, "r1")  # CPM 0x1C = DDMA_EXT

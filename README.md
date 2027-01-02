@@ -8,7 +8,7 @@
 
 Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its own antennas and decodes 1080p HEVC in hardware. You can watch without an external Wi-Fi adapter or a computer.
 
-**[简体中文](README.zh-CN.md)** · **[Download v0.4.24](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.24)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
+**[简体中文](README.zh-CN.md)** · **[Download v0.4.25](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.25)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
 
 </div>
 
@@ -65,7 +65,7 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 ### Install and pair
 
-1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.24/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.24/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
+1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.25/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.25/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
 
 2. **Install in Tinkerglass.** Connect the N3 over USB. Open **Mods → Add or remove mods → Add Mod from ZIP file**. If the ZIP option is hidden, enable **More → Developer mode → Show and install untrusted mods** for this session. Select the ZIP, choose **Review**, keep any other mods you want, then **Install**. Wait for **Mods are running**.
 
@@ -86,7 +86,7 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 ## Receiver settings
 
-Start with **20 MHz**. Builds from this checkout use all four N3 receive paths on the same channel. The published v0.4.24 uses ANT2 and ANT3. **Transmission → Pilot** and **Tinkerglass → OpenIPC** share the same receiver settings. Changing them leaves the transmitter untouched.
+Start with **20 MHz**. At this width, v0.4.25 combines all four N3 receive paths on the same channel. **Transmission → Pilot** and **Tinkerglass → OpenIPC** share the same receiver settings. Changing them leaves the transmitter untouched.
 
 On the goggles, open **tinkerglass → Mods → OpenIPC** to set **Band**, **Frequency** and **Bandwidth**. The stock DJI transmission menu keeps its Chinese labels.
 
@@ -141,6 +141,8 @@ After a brief reconnection, the player may show a duration longer than the lates
 </details>
 
 ## What has been tested
+
+**v0.4.25 pre-release builds** ran on a stationary N3 with firmware **01.00.0900**, CH161, 20 MHz and 1080p60 HEVC. We verified activity on all four receive paths and ran a five-minute live video check with timing probes disabled. The viewer uses the panel refresh timing to shorten decoder waits. Two pictures can reach the same refresh, so some pictures may never appear on the panel. Reception range and flight performance remain untested.
 
 **v0.4.24 pre-release builds** ran on an N3 with firmware **01.00.0900**, CH161, 20 MHz and 1080p60 HEVC. A manual recording contained 2,072 frames in 34.53 seconds. In Find My Drone playback, the recorded clock kept pace with the player. With the revised scheduler, median time from a complete picture entering the queue to decoder submission fell from 49.75 to 36.50 ms in Debug runs. This measures one stage of the video path. The release build also passed a separate live video and return-to-DJI check.
 

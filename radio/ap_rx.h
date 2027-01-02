@@ -6,7 +6,6 @@
 #ifndef OPENIPC_AP_RX_H
 #define OPENIPC_AP_RX_H
 #include "wire.h"
-#define N3_CEVA_DSP_DMEM_BASE S2_DSP_MEM_GLOBAL
 #include "ceva.h"
 
 #define OI_MS 416000u
@@ -23,11 +22,11 @@ _Static_assert(offsetof(struct s2_dsp_rpc_mbox, cmd_op) == 4, "RPC ABI");
 _Static_assert(OI_SEND_BASE + offsetof(struct oi_transfer, payload) == 0x7330b040u, "DSP DDMA");
 /* The 40 MHz DSP holds off the next publication until USB has consumed
  * the current buffer. A missing client cannot pin the foreground task. */
-static int oi_send(volatile struct oi_transfer *p, volatile struct oi_control *rx)
+static int oi_send(volatile struct oi_transfer *p, volatile struct oi_control *rx, unsigned bytes)
 {
     cm7_dsb();
-    unsigned bytes = oi_message_bytes(p->version, p->length);
-    if (!bytes || bytes > sizeof *p || s2_dwc3_bulk_tx_start(&g_usb, (uint32_t)(uintptr_t)p, bytes))
+    if (bytes < 64 || bytes > oi_transfer_bytes(p->version) ||
+        s2_dwc3_bulk_tx_start(&g_usb, (uint32_t)(uintptr_t)p, bytes))
         return -1;
     uint32_t start = cm7_cycles();
     while (g_usb.ep1_in_busy && g_usb.configured) {
@@ -119,23 +118,11 @@ static void oi_stream(const struct s2_usb_cmd *request, struct s2_usb_rsp *reply
             if (size < 0) { status = OI_BAD_FRAME; break; }
             if (size > 0) {
                 n = (uint32_t)size;
-                volatile uint32_t *dst = (volatile uint32_t *)(void *)p->payload;
-                if (abi == OI_WIDE_ABI) {
-                    /* The linked program staged exactly this region
-                     * before DONE. The AP owns just the header and pad. */
-                    used = target * 2;
-                } else
-                {
-                    const volatile uint32_t *metrics = (const volatile uint32_t *)(uintptr_t)Q3_SOFT_OUTBOX;
-                    uint32_t words = q3_soft_words(n);
-                    used = 4u * words;
-                    for (uint32_t i = 0; i < words; ++i) dst[i] = metrics[i];
-                }
+                /* Expose only the validated prefix of the staged data.
+                 * The M7 owns the header and the optional zero pad. */
+                used = abi == OI_WIDE_ABI ? target * 2 : 4u * q3_soft_words(n);
                 ++valid;
             }
-            cm7_dsb();
-            if (abi != OI_WIDE_ABI)
-                rx->ack = tag;
             ++done;
         }
         if (abi == OI_WIDE_ABI) {
@@ -185,14 +172,15 @@ static void oi_stream(const struct s2_usb_cmd *request, struct s2_usb_rsp *reply
         p->valid = valid;
         p->gaps = rx->gaps;
         p->ring = s2_rxdfe_write_ptr() - S2_IQ_RING_SAFE_BASE;
-        unsigned bytes = oi_message_bytes(abi, n);
-        if (bytes < 64 + used || bytes > sizeof *p) { status = OI_BAD_FRAME; break; }
+        unsigned bytes = oi_padded_bytes(used);
+        if (bytes < 64 + used || bytes > oi_transfer_bytes(abi)) { status = OI_BAD_FRAME; break; }
         for (uint32_t i = used; i < bytes - 64; ++i) p->payload[i] = 0;
         uint32_t tx = cm7_cycles();
-        if (oi_send(p, rx)) { status = OI_USB; break; }
+        if (oi_send(p, rx, bytes)) { status = OI_USB; break; }
         uint32_t elapsed = cm7_cycles() - tx;
         if (elapsed > usb_peak) usb_peak = elapsed;
-        if (n && abi == OI_WIDE_ABI) {
+        if (n) {
+            /* The next DDMA may overwrite the payload as soon as we ACK. */
             cm7_dsb();
             rx->ack = tag;
         }
@@ -216,7 +204,6 @@ static void oi_stream(const struct s2_usb_cmd *request, struct s2_usb_rsp *reply
     p->valid = valid;
     p->gaps = rx->gaps;
     p->ack_long = rx->ack_long;
-    for (uint32_t i = 0; i < oi_message_bytes(abi, 0) - 64; ++i) p->payload[i] = 0;
-    (void)oi_send(p, NULL);
+    (void)oi_send(p, NULL, oi_padded_bytes(0));
 }
 #endif

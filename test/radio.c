@@ -48,7 +48,12 @@ int main(void)
     assert(oi_transfer_bytes(OI_ABI) == 64 + OI_CAPACITY);
     assert(oi_antenna_mask(OI_ABI) == 0x0f);
     assert(oi_antenna_mask(OI_WIDE_ABI) == 0x0c);
-    assert(oi_antenna_mask(0) == 0 && oi_antenna_mask(3) == 0 && oi_antenna_mask(5) == 0);
+    assert(oi_antenna_mask(0) == 0 && oi_antenna_mask(3) == 0 && oi_antenna_mask(2) == 0);
+    assert(!oi_message_bytes(2, 1271) && !oi_message_bytes(2, 0));
+    assert(oi_message_bytes(OI_ABI, 0) == 64);
+    assert(!oi_message_bytes(OI_ABI, 55) && !oi_message_bytes(OI_ABI, 1272));
+    assert(!oi_message_bytes(OI_ABI, UINT32_MAX));
+    assert(oi_message_bytes(OI_ABI, 56) < 1024);
     assert(oi_initial_gain(OI_ABI) == 2 && oi_initial_gain(OI_WIDE_ABI) == -15);
     assert(oi_next_gain(-15, 100 * 16, 16) == -15);
     assert(oi_next_gain(-14, 35 * 16, 16) == -14);
@@ -73,6 +78,10 @@ int main(void)
     assert(!oi_wide_samples(55) && !oi_wide_samples(1272));
     assert(offsetof(struct oi_control, done) == 0x2c);
     for (uint32_t n = 56; n <= 1271; ++n) {
+        unsigned raw = 64 + 4 * q3_soft_words(n);
+        unsigned ht20 = oi_message_bytes(OI_ABI, n);
+        assert(ht20 == raw + (raw % 512 ? 0 : 64));
+        assert(ht20 % 512 && ht20 % 64 == 0 && ht20 <= oi_transfer_bytes(OI_ABI));
         unsigned target = oi_wide_samples(n);
         assert(target && !(target % 32) && 2 * target <= OI_STORAGE);
         unsigned size = oi_message_bytes(OI_WIDE_ABI, n);
@@ -90,7 +99,9 @@ int main(void)
         assert(oi_payload(&frame, 7, n) < 0);
         struct oi_result r = {.magic = OI_DSP_TAG, .tag = 13, .length = n,
                               .symbols = (n3_q3_samples(n) - 800u) / 80u};
-        r.status = 4;
+        r.status = 4; /* Old firmware wrote local DMEM, not the USB buffer. */
+        assert(oi_payload(&r, r.tag, n) < 0);
+        r.status = Q3_SOFT_STATUS;
         assert(4u * q3_soft_words(n) <= sizeof p.payload);
         assert(oi_payload(&r, r.tag, n) == (int)n);
         assert(oi_payload(&r, r.tag + 1, n) < 0);

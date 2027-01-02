@@ -2,13 +2,14 @@
 #ifndef OPENIPC_RADIO_WIRE_H
 #define OPENIPC_RADIO_WIRE_H
 #include <stdint.h>
+#include "phy/frame_layout.h"
 
 /* One short-terminated USB transfer per payload or progress report.
- * ABI 1 carries an MPDU, ABI 2 carries HT20 soft decisions.
- * ABI 4 is internal only, from the CEVA to the paired A55 decoders.
- * It carries only the two packed projections of a recognized HT40 frame. */
+ * ABI 5 replaces the fixed-size HT20 transfer (ABI 2). A mismatched
+ * host or M7 must reject the stream before starting the receiver.
+ * ABI 4 carries the two packed projections of a recognized HT40 frame. */
 enum { OI_STREAM = 0x4943504f, OI_PULSE = 0x5043504f, OI_END = 0x4543504f };
-enum { OI_ABI = 2, OI_CAPACITY = 10240 };
+enum { OI_ABI = 5, OI_CAPACITY = 4 * Q3_SOFT_MAX_WORDS };
 enum { OI_WIDE_ABI = 4, OI_STORAGE = 2 * (800 + 96 * 80) };
 enum { OI_RATE = 30720000, OI_GAIN = 2 };
 /* The N3 RXDFE packs either four signed IQ8 lanes on the same channel
@@ -63,19 +64,21 @@ static inline unsigned oi_wide_samples(unsigned length)
     return n <= 96 ? 800 + 80 * n : 0;
 }
 
-/* HT40 gives DWC3 a direct lease on a single payload buffer. Control
- * reports transmit just the header. A possible pad is always cleared
- * by the AP so a short frame cannot disclose the previous tail. */
+/* End each message with a short USB packet so an already posted read
+ * completes immediately. Both payloads are multiples of 64 bytes.
+ * The M7 clears the optional 64-byte pad before giving DWC3 the buffer. */
+static inline unsigned oi_padded_bytes(unsigned used)
+{
+    unsigned bytes = 64 + used;
+    return bytes + (bytes % 512 ? 0 : 64);
+}
+
 static inline unsigned oi_message_bytes(unsigned abi, unsigned length)
 {
-    if (abi == OI_WIDE_ABI) {
-        if (!length) return 64;
-        unsigned samples = oi_wide_samples(length);
-        if (!samples) return 0;
-        unsigned bytes = 64 + 2 * samples;
-        return bytes + (bytes % 512 ? 0 : 64);
-    }
-    return oi_transfer_bytes(abi);
+    if (abi != OI_ABI && abi != OI_WIDE_ABI) return 0;
+    if (!length) return 64;
+    unsigned used = abi == OI_ABI ? 4 * q3_soft_words(length) : 2 * oi_wide_samples(length);
+    return used ? oi_padded_bytes(used) : 0;
 }
 
 static inline int oi_valid(const struct oi_transfer *p, uint32_t expected)

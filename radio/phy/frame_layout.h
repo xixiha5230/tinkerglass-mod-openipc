@@ -2,9 +2,8 @@
 #pragma once
 #include <stdint.h>
 
-/* HT20 demapper output in CEVA DMEM. The AP supplies the global address. */
-#define Q3_SOFT_STATUS 4u
-#define Q3_SOFT_OUTBOX (N3_CEVA_DSP_DMEM_BASE + 0x60000u)
+/* HT20 soft decisions staged by the DSP in the USB payload window. */
+#define Q3_SOFT_STATUS 6u
 #define Q3_SOFT_MAX_WORDS 2560u
 #define N3_CP_CEVA_Q3_PHY_MPDU_BYTES      1271u
 
