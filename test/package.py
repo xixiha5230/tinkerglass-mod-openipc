@@ -31,10 +31,11 @@ def check_console_text(manifest: dict) -> None:
             assert set(text) <= supported, f"{face}.tgf cannot display {text!r}"
 
 
-def verify(path: Path, debug: bool = False) -> None:
+def verify(path: Path, debug: bool = False, bench: bool = False) -> None:
     manifest = json.loads((ROOT / "mod.json").read_text())
-    if debug:
-        manifest["version"] += ".debug" if "+" in manifest["version"] else "+debug"
+    if debug or bench:
+        suffix = "bench-debug" if bench and debug else "bench" if bench else "debug"
+        manifest["version"] += ("." if "+" in manifest["version"] else "+") + suffix
     assert manifest["id"] == "openipc" and manifest["schema"] == 3
     assert manifest["platforms"] == {"zv300": "1.0.900"}
     assert manifest["maturity"] == "alpha" and not manifest["default"]
@@ -82,6 +83,7 @@ def verify(path: Path, debug: bool = False) -> None:
                 assert data.startswith((ROOT / "NOTICE").read_bytes())
             else:
                 assert data.startswith(b"\x7fELF")
+                assert (b"/mode/request-" in data) == (bench and name.endswith("openipc.so")), name
                 # Only the standalone viewer supplies the local MDC provider.
                 # The menu shares a process with DJI's own media clients.
                 assert (b"mdc_service_start\0" in data) == name.endswith("/bin/viewer"), name
@@ -94,6 +96,12 @@ def verify(path: Path, debug: bool = False) -> None:
                     )
                     assert any(line.startswith(b"mdc_service_start T ") for line in symbols.splitlines()), name
                 if name.endswith("openipc.so"):
+                    # Each preload exports the same SDK id symbol. A reference to that
+                    # symbol in our own instructions may resolve to another preload.
+                    if ndk := os.environ.get("NDK_BIN"):
+                        relocs = subprocess.check_output(
+                            [Path(ndk) / "llvm-readelf", "--relocs", "-"], input=data)
+                        assert b"tg_mod_id" not in relocs, "Interposable module id reference"
                     markers = (b"OpenIPC recorder fps id=", b"OpenIPC Find My Drone state=",
                                b"OpenIPC switch prompt target=", b"OpenIPC channel confirmed ch=")
                     assert b"OpenIPC recorder rate check failed" in data, name
@@ -120,7 +128,9 @@ if __name__ == "__main__":
     parser.add_argument("path", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--debug", action="store_true")
+    mode.add_argument("--bench", action="store_true")
+    mode.add_argument("--bench-debug", action="store_true")
     mode.add_argument("--release", dest="debug", action="store_false")
     parser.set_defaults(debug=False)
     args = parser.parse_args()
-    verify(args.path, args.debug)
+    verify(args.path, args.debug or args.bench_debug, args.bench or args.bench_debug)

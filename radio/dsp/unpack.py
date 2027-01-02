@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Normalize the two ANT2/3 DMA layouts without changing radio calibration.
+"""Normalize compact and skewed DMA layouts before splitting RF lanes.
 
 The producer and the claim always count physical 24 KiB spans. With skewed
 path timing, RXDFE updates just one of the two words at each 8-byte strobe.
 The second strobe of each 16-byte pair carries both up-to-date values.
+Each word contains two IQ8 pairs for HT20 or one IQ16 pair for HT40.
 """
 
 from __future__ import annotations

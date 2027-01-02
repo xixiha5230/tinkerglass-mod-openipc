@@ -71,6 +71,13 @@ bool openipc_selected(void)
     return selected;
 }
 
+#if OPENIPC_BENCH
+bool openipc_transitioning(void)
+{
+    return switching || tuning || (!selected && atomic_load(&running));
+}
+#endif
+
 unsigned openipc_selected_channel(void)
 {
     return selected ? channel : 0;

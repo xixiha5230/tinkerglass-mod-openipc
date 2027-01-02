@@ -86,7 +86,7 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 ## Receiver settings
 
-Start with **20 MHz** so both antenna paths receive the same channel. **Transmission → Pilot** and **Tinkerglass → OpenIPC** share the same receiver settings. Changing them leaves the transmitter untouched.
+Start with **20 MHz**. Builds from this checkout use all four N3 receive paths on the same channel. The published v0.4.24 uses ANT2 and ANT3. **Transmission → Pilot** and **Tinkerglass → OpenIPC** share the same receiver settings. Changing them leaves the transmitter untouched.
 
 On the goggles, open **tinkerglass → Mods → OpenIPC** to set **Band**, **Frequency** and **Bandwidth**. The stock DJI transmission menu keeps its Chinese labels.
 
@@ -97,7 +97,7 @@ After the first picture on a channel, confirmation also applies during signal lo
 | Match on both ends | Bench profile |
 | --- | --- |
 | Primary channel | CH100–144 (5500–5720 MHz) or CH149–177 (5745–5885 MHz), in steps of four |
-| Width | **20 MHz** with ANT2 + ANT3 diversity by default. **40 MHz** is experimental |
+| Width | **20 MHz** with four receive paths by default. Experimental **40 MHz** uses two adjacent subchannels |
 | PHY | MCS1, long guard interval, STBC 1, LDPC 1 |
 | WFB-ng | Link ID `7669206`, radio port `0`, matching `gs.key` pairing file |
 | Video | H.265 / HEVC Main, 8-bit, 1920 × 1080 at 60 fps, RTP payload type `97` |

@@ -177,15 +177,17 @@ static int picture(void *context, const uint8_t *data, uint32_t size)
     unsigned config = nir_hevc_config_bytes(data, size);
     if (!config || config >= size) { c->graph.reason = "format"; return -1; }
     uint64_t prepared = now_us();
-    uint64_t due = frame_due(&c->clock, prepared, c->input->queued_after);
+    uint64_t edge = atomic_load_explicit(&c->view.latch_us, memory_order_relaxed);
+    uint64_t due = phase_due(&c->clock, prepared, c->input->queued_after, edge);
     struct timespec wake = {(time_t)(due / 1000000), (long)(due % 1000000) * 1000};
     while (!cancel && clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &wake, NULL) == EINTR) {}
     if (!submit(c, data, size, OMX_BUFFERFLAG_ENDOFFRAME)) {
         c->graph.reason = cancel ? "cancel" : "submit";
         return -1;
     }
+    c->clock.submitted = now_us();
 #if OPENIPC_DEBUG
-    uint64_t end = timing_us(), queued = c->input->queued_at_us;
+    uint64_t end = c->clock.submitted, queued = c->input->queued_at_us;
     if (queued && start >= queued && end >= start) {
         timing_add(&c->queue, start - queued);
         timing_add(&c->pacing, due - prepared);

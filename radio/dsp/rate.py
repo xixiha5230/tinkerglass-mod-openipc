@@ -58,18 +58,21 @@ def build_table() -> bytes:
 # OP32's temporary decoded samples are dead during the OP31 transform.
 # Keep the second transpose only until both branches have been filtered.
 MRC_TRANS = 0x67F00
-MRC_ANT2, MRC_ANT3 = 0x6C000, CONTIG
+QUANTIZED = 0x6C000
 COLUMNS = 192 + 4
 assert MRC_TRANS + COLUMNS * 64 == 0x6B000
-assert MRC_ANT2 + OUTPUT * 4 <= 0x6E000
+assert QUANTIZED + OUTPUT * 4 <= 0x6E000
 
 
 def _gather(asm: ca.CevaAsm) -> None:
     """Read the active IQ words from 16 rows, including the four-word halo."""
-    from . import diversity as dual
+    from . import diversity, quad
 
-    asm.mov32_r(dual.WEIGHTS, "r4")
-    asm.vlbf(3, "vps0")  # signed complex Q14
+    if asm.q3_wide:
+        asm.mov32_r(diversity.WEIGHTS, "r4")
+        asm.vlbf(3, "vps0")  # signed complex Q14
+    else:
+        quad.setup(asm)
     asm.mov32_r(RAW - 32, "r0")
     asm.mov32_r(RAW - 32 + 8 * ROW, "r1")
     asm.mov32_r(TRANS, "r3")
@@ -82,25 +85,40 @@ def _gather(asm: ca.CevaAsm) -> None:
     asm.mov_lci0(3)
     asm.nop(3)
     asm.bkrep("n3_rs_gather_end")
-    asm.vlddw(4, 8)
-    for r in range(8):
-        mode = "s1" if r != 7 else "s2"
-        asm.pkt(ca.enc_vlddw(0, r, mode=mode, unit=0, vu=0), ca.enc_vlddw(1, r, mode=mode, unit=1, vu=1))
-    for r in range(8):
-        asm.vmpyxp(r, 8, r, conj=False)
+    if asm.q3_wide:
+        asm.vlddw(4, 8)
+    else:
+        asm.vlddw(4, 8, mode="s0")
+        asm.vlddw(4, 9, mode="s0")
+        asm.mov32_r(quad.WEIGHTS, "r4")
+    if asm.q3_wide:
+        for r in range(8):
+            mode = "s1" if r != 7 else "s2"
+            asm.pkt(ca.enc_vlddw(0, r, mode=mode, unit=0, vu=0), ca.enc_vlddw(1, r, mode=mode, unit=1, vu=1))
+        for r in range(8):
+            asm.vmpyxp(r, 8, r, conj=False)
+    else:
+        quad.gather(asm)
     for half in (0, 1):
         r = half * 4
         for k in range(4):
             asm.vtransdw(r, r + 1, r + 2, r + 3, 2 * k, 8 + k, 12 + k, half)
-    # U=(A+wB)/2 drives acquisition. V=(A-wB)/2 preserves the other
-    # dimension. Equal-noise Alamouti combining is invariant to this
-    # scaled unitary transform. Process V first so U ends in CONTIG.
-    for i in range(4):
-        asm.vsub16(8 + i, 12 + i, i)
-    for i in range(4):
-        asm.vstdw(i, 2, mode="s0")
-    for i in range(4):
-        asm.vadd16(8 + i, 12 + i, 8 + i)
+    # HT20 retains both pair beams. U=P+Q drives acquisition. V=P-Q
+    # preserves the complementary observation for each data subcarrier.
+    # Process V first so U ends in CONTIG.
+    if asm.q3_wide:
+        for i in range(4):
+            asm.vsub16(8 + i, 12 + i, i)
+        for i in range(4):
+            asm.vstdw(i, 2, mode="s0")
+        for i in range(4):
+            asm.vadd16(8 + i, 12 + i, 8 + i)
+    else:
+        # A single butterfly writes both the sum and the difference.
+        for i in range(4):
+            asm.vaddsub16(8 + i, 12 + i, 8 + i, i)
+        for i in range(4):
+            asm.vstdw(i, 2, mode="s0")
     for i in range(4):
         if i == 3:
             asm.label("n3_rs_gather_end")
@@ -312,7 +330,7 @@ def emit_dispatch(
     window._branch_zero(asm, 4, fail if dma_timeout else direct)
     # Check all four arguments. The only legal DDMA spans are the
     # complete 24 KiB tiles in the existing receive ring.
-    for reg, expected in ((1, 0x6C000), (2, OUTPUT), (3, 0x6E000)):
+    for reg, expected in ((1, QUANTIZED), (2, OUTPUT), (3, 0x6E000)):
         asm.mov32_d(expected, 5)
         asm.nop(5)
         asm.sub(reg, 5, 5)
@@ -382,9 +400,9 @@ def emit_dispatch(
 
     unpack.normalize(asm)
     _copy_line(asm, RAW + INPUT * 8 - 64, HISTORY)
-    from . import diversity as dual
+    from . import diversity, quad
 
-    dual.select(asm)
+    (diversity if asm.q3_wide else quad).select(asm)
     asm.call_label("sub_n3_rate")
     asm.nop(2)
     unpack.extra(asm)
@@ -394,7 +412,7 @@ def emit_dispatch(
     if dma_timeout:
         resident.emit_payload_route(asm)
     asm.mov32_d(0x6E000, 3)
-    asm.mov32_d(0x6C000, 10)
+    asm.mov32_d(QUANTIZED, 10)
     asm.mov32_d(OUTPUT, 2)
     asm.nop(5)
     asm.mov_d_to_r(5, 3)
@@ -426,7 +444,7 @@ def emit_dispatch(
     asm.stw(4, 0, post_inc=False)
 
 
-def build_fixture() -> bytes:
+def build_fixture(*, wide: bool) -> bytes:
     """Two unequal rows, repeated eight times with a circular four-sample prefix."""
 
     def q3(x: int) -> int:
@@ -436,9 +454,13 @@ def build_fixture() -> bytes:
     source = [
         ((i * 21313 + 29731) % 65536 - 32768, (i * i * 5783 + 843 * i) % 65536 - 32768) for i in range(384)
     ]
-    # Reserve headroom to solve for ANT2 with the independent check
-    # words below occupying the ANT3 lane.
-    source = [(i >> 3, q >> 3) for i, q in source]
+    if wide:
+        # Leave headroom for the check words occupying the second lane.
+        source = [(i >> 3, q >> 3) for i, q in source]
+    else:
+        # IQ8x4 cold weights have a two-unit lattice. Bound both
+        # components to [-512, 510] to leave room for the check words.
+        source = [(2 * (i >> 7), 2 * (q >> 7)) for i, q in source]
     data = bytearray()
     for i, (real, imag) in enumerate(source):
         data.extend(struct.pack("<hhI", real, imag, 0xA5A50000 + i))
@@ -452,6 +474,11 @@ def build_fixture() -> bytes:
         i, q = struct.unpack_from("<hh", data, len(data) - 4)
         tag = (i & 0xFFC0) | ((q & 0xFFC0) << 16) | 0x80000
         struct.pack_into("<I", data, 8 * m + 4, tag | q3(i) | (q3(q) << 3))
+    if not wide:
+        from . import quad
+
+        quad.seed_fixture(data, source)
+        return bytes(data).ljust(4096, b"\0")
     # Make the cold test exercise complex rotation and both lanes with
     # no extra DMEM. With B fixed by the check words, choose A so that
     # floor(A/2) + floor(j*B/2) equals the reference input componentwise.
@@ -462,16 +489,24 @@ def build_fixture() -> bytes:
     return bytes(data).ljust(4096, b"\0")
 
 
-def difference_fixture() -> bytes:
+def difference_fixture(*, wide: bool) -> bytes:
     """Independent Q14 difference branch for the circular dual FIR test."""
-    source = struct.iter_unpack("<hhhh", build_fixture()[: 384 * 8])
+    data = build_fixture(wide=wide)[: 384 * 8]
 
     # The cold-start weights use +j for B. Wrap like a signed halfword
     # after the two independent products, before the five-tap filter.
     def signed(x: int) -> int:
         return (x + 32768) % 65536 - 32768
 
-    diff = [(signed(i // 2 - (-bq // 2)), signed(q // 2 - bi // 2)) for i, q, bi, bq in source]
+    if wide:
+        source = struct.iter_unpack("<hhhh", data)
+        diff = [(signed(i // 2 - (-bq // 2)), signed(q // 2 - bi // 2)) for i, q, bi, bq in source]
+    else:
+        # COLD gives 8*z0 + 2j*z1 minus (2*z2 - 2j*z3) for V.
+        diff = [
+            (8*i - 2*q1 - 2*i2 - 2*q3, 8*q + 2*i1 - 2*q2 + 2*i3)
+            for i, q, i1, q1, i2, q2, i3, q3 in struct.iter_unpack("<8b", data)
+        ]
     expected = bytearray()
     coeff = weights()
     for m in range(250):
@@ -502,7 +537,7 @@ def emit_selftest(asm: ca.CevaAsm, mask_address: int) -> None:
     _copy_line(asm, RAW + INPUT * 8 - 64, RAW - 64)
     asm.call_label("sub_n3_rate")
     asm.nop(2)
-    asm.mov32_d(0x6C000, 10)
+    asm.mov32_d(QUANTIZED, 10)
     asm.mov32_d(OUTPUT, 2)
     asm.nop(5)
     asm.call_label("sub_n3_rate_quantize")
@@ -519,7 +554,7 @@ def emit_selftest(asm: ca.CevaAsm, mask_address: int) -> None:
     asm.ldw(0, 9, post_inc=False)
     asm.mov32_r(CONTIG, "r0")
     asm.mov32_r(ingest.N3_Q3_COMPACT_DMEM, "r3")
-    asm.mov32_r(0x6C000, "r4")
+    asm.mov32_r(QUANTIZED, "r4")
     asm.mov32_d(0, 10)
     asm.nop(2)
     asm.sub(9, 4, 9)

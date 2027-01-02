@@ -57,9 +57,10 @@ static int control_packet(int fd, uint32_t op, unsigned abi)
 static int transfer(int fd, const struct oi_client *client, unsigned abi)
 {
     const unsigned bytes = oi_transfer_bytes(abi);
+    const unsigned antennas = oi_antenna_mask(abi);
     struct s2_usb_rsp r = {0};
-    if (s2_rpc(fd, OI_STREAM, abi, OI_RATE, OI_ANTS, (uint32_t)oi_initial_gain(abi), &r, NULL, 0) ||
-        r.status || r.v0 != abi || r.v1 != OI_RATE || r.v2 != OI_ANTS ||
+    if (s2_rpc(fd, OI_STREAM, abi, OI_RATE, antennas, (uint32_t)oi_initial_gain(abi), &r, NULL, 0) ||
+        r.status || r.v0 != abi || r.v1 != OI_RATE || r.v2 != antennas ||
         r.v3 != bytes) {
         fprintf(stderr, "OpenIPC radio handshake failed (%u)\n", r.status);
         return -1;
@@ -134,12 +135,16 @@ int oi_receive(const char *boot, const char *dsp, unsigned channel, unsigned wid
     if (!center || !client->active()) return -20;
     rx_width = width;
     if (width == 40) abi = OI_WIDE_ABI;
+    /* s2_radio_tune uses the OpenOFDM antenna mode, not the bitmask.
+     * Mode 4 enables all four RF paths and the IQ8x4 descriptor tags. */
+    const int mode = abi == OI_ABI ? 4 : 1;
+    if (s2_ant_mask_from_mode(mode) != oi_antenna_mask(abi)) return -20;
     s2_radio_set_stop(stop);
     if (s2_radio_open(boot, dsp)) return -21;
     int rc = -22;
     if (g_s2.amt_lite && client->active() && radio_set_s2_lo_khz(0) == 0) {
         s2_radio_set_upstream_cal(1);
-        if (!s2_radio_tune((int)center, width == 40, 1, oi_initial_gain(abi), 1, 0) && client->active()) {
+        if (!s2_radio_tune((int)center, width == 40, mode, oi_initial_gain(abi), 1, 0) && client->active()) {
             int started;
             if (width == 40)
                 started = soft_start_count(&decoder, emit_checked, (void *)client, Q3_WORKER_CAPACITY);

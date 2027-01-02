@@ -46,10 +46,9 @@ static void oi_stream(const struct s2_usb_cmd *request, struct s2_usb_rsp *reply
     const volatile struct oi_result *out = OI_DSP_PAGE(oi_result, OI_RESULT);
     volatile struct s2_dsp_rpc_mbox *mb = s2_dsp_rpc_mbox();
     const unsigned abi = request->a0;
-    if (!s2_amt_lite_active() || (abi != OI_ABI
-                                 && abi != OI_WIDE_ABI
-                                ) || request->a1 != OI_RATE ||
-        request->a2 != OI_ANTS || request->a3 != (uint32_t)oi_initial_gain(abi) || mb->magic != S2_DSP_RPC_MAGIC ||
+    const unsigned antennas = oi_antenna_mask(abi);
+    if (!s2_amt_lite_active() || !antennas || request->a1 != OI_RATE ||
+        request->a2 != antennas || request->a3 != (uint32_t)oi_initial_gain(abi) || mb->magic != S2_DSP_RPC_MAGIC ||
         mb->cmd_op || rx->state || rx->done) {
         reply->status = OI_COMMAND;
         send_rsp(reply);
@@ -57,7 +56,7 @@ static void oi_stream(const struct s2_usb_cmd *request, struct s2_usb_rsp *reply
     }
     reply->v0 = abi;
     reply->v1 = OI_RATE;
-    reply->v2 = OI_ANTS;
+    reply->v2 = antennas;
     reply->v3 = oi_transfer_bytes(abi);
     send_rsp(reply);
     if (!g_usb.configured || g_usb.ep1_in_busy) return;
@@ -78,7 +77,7 @@ static void oi_stream(const struct s2_usb_cmd *request, struct s2_usb_rsp *reply
     rx->grant = 0;
     rx->ack = 0;
     rx->pulse = began;
-    s2_rxdfe_arm_ring(S2_IQ_RING_SAFE_BASE, OI_RING_BYTES, OI_ANTS, 1);
+    s2_rxdfe_arm_ring(S2_IQ_RING_SAFE_BASE, OI_RING_BYTES, antennas, 1);
     cm7_dsb();
     mb->cmd_op = OI_START;
     cm7_dsb();
@@ -165,7 +164,7 @@ static void oi_stream(const struct s2_usb_cmd *request, struct s2_usb_rsp *reply
                 level = (struct oi_levels){0};
                 measures = 0;
                 if ((next2 != gain2 || next3 != gain3) &&
-                    !s2_amt_lite_rpc_fast(S2_AMT_LITE_SET_GAIN, OI_ANTS, (uint32_t)next2, (uint32_t)next3)) {
+                    !s2_amt_lite_rpc_fast(S2_AMT_LITE_SET_GAIN, antennas, (uint32_t)next2, (uint32_t)next3)) {
                     gain2 = next2;
                     gain3 = next3;
                 }

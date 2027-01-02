@@ -4,12 +4,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export LC_ALL=C
-usage() { echo "Usage: bash build.sh [--release | --debug]"; }
+usage() { echo "Usage: bash build.sh [--release | --debug | --bench | --bench-debug]"; }
 if (( $# == 0 )); then set -- --release; fi
 if (( $# > 1 )); then usage >&2; exit 2; fi
 case "$1" in
-    --release) mode=release ;;
-    --debug) mode=debug ;;
+    --release|--debug|--bench|--bench-debug) mode=${1#--} ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
 esac
@@ -37,29 +36,32 @@ mod="$root"
 work=$(mktemp -d "$root/build/pack.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 out="$root/dist"
-if [[ "$mode" == debug ]]; then
+if [[ "$mode" != release ]]; then
     # One disposable source tree for the SDK, native archives and tests.
     # Never edit the checkout's manifest, headers or release libraries.
-    out+=/debug
+    out+="/$mode"
     mod="$work/mod"
     mkdir -p "$mod/build"
     cp -R assets include preload radio scripts test viewer "$mod/"
     ln -s "$root/build/deps" "$mod/build/deps"
-    "$python" - "$mod/mod.json" <<'PY'
+    "$python" - "$mod" "$mode" <<'PY'
 import json, sys
 from pathlib import Path
 manifest = json.loads(Path("mod.json").read_text())
-manifest["version"] += ".debug" if "+" in manifest["version"] else "+debug"
-Path(sys.argv[1]).write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+root, mode = Path(sys.argv[1]), sys.argv[2]
+manifest["version"] += ("." if "+" in manifest["version"] else "+") + mode
+(root / "mod.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+(root / "include/build_mode.h").write_text(
+    f"#pragma once\n#define OPENIPC_DEBUG {int('debug' in mode)}\n#define OPENIPC_BENCH {int('bench' in mode)}\n"
+)
 PY
-    printf '#pragma once\n#define OPENIPC_DEBUG 1\n' >"$mod/include/build_mode.h"
 fi
 (cd "$mod" && bash test/run.sh)
 "${tg[@]}" dev check --dir="$mod" --firmware=01.00.0900 --strict
 "$python" radio/firmware.py
 echo 'Building FFmpeg and libsodium (build/media.log)'
 bash scripts/media.sh >build/media.log 2>&1 || { tail -40 build/media.log >&2; exit 1; }
-if [[ "$mode" == debug ]]; then
+if [[ "$mode" != release ]]; then
     ln -s "$root/build/media" "$mod/build/media"
     ln -s "$root/build/radio" "$mod/build/radio"
 fi

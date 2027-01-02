@@ -2,8 +2,78 @@
 #include <assert.h>
 #include "frame_clock.h"
 
+static void check_phase(void)
+{
+    const uint64_t edge = (UINT64_C(1) << 33) - 1000;
+    /* Three refreshes take exactly 50 ms, even across clock wrap. */
+    for (uint64_t i = 0; i < 60000; ++i) {
+        uint64_t expected = edge + ((i + 1) * 50000 + 1) / 3;
+        assert(next_latch(edge + i * 50000 / 3 + 2000, edge) == expected);
+        assert(next_latch(expected - 2000, edge) == expected);
+    }
+    assert(next_latch(edge - 100, edge) == edge);
+    assert(next_latch(edge, edge) == edge + 16667);
+
+    struct frame_clock c = {0};
+    assert(phase_due(&c, edge, 0, edge) == edge + 8000);
+    c.submitted = edge + 3000;
+    assert(phase_due(&c, edge + 9000, 0, edge) == edge + 16867);
+    assert(c.next == edge + 16867 + 16667);
+    c.submitted = edge + 16867;
+    assert(phase_due(&c, edge + 35000, 0, edge) == edge + 35000);
+    assert(c.spare == 0);
+
+    /* A normal stream arriving with a small lead stays on the same
+     * refresh for minutes without accumulating fractional errors. */
+    c.submitted = edge + 16867;
+    for (uint64_t i = 2; i < 7200; ++i) {
+        uint64_t target = edge + (i * 50000 + 1) / 3 + 200;
+        uint64_t observed = edge + (i - 2) / 360 * 6000000;
+        c.submitted = phase_due(&c, target - 3000, 0, observed);
+        assert(c.submitted == target && c.spare == 0);
+    }
+
+    c = (struct frame_clock){.submitted = edge + 16867};
+    for (unsigned i = 1; i <= 35; ++i) {
+        uint64_t target = edge + ((i + 1) * 50000 + 1) / 3 + 200;
+        c.submitted = phase_due(&c, target - 12000, 0, edge);
+        assert(c.submitted == target && c.spare == i);
+    }
+    uint64_t now = c.submitted + 300;
+    assert(phase_due(&c, now, 0, edge) == c.submitted + 11000);
+    assert(!c.spare);
+    assert(phase_due(&c, now, 2, edge) == c.submitted + 11000);
+    assert(phase_due(&c, now, 3, edge) == now);
+    c.submitted = edge + 11000;
+    assert(phase_due(&c, edge + 12000, 1, edge) == c.submitted + 11000);
+
+    /* The clock must never defer a late picture to the following tick
+     * just because its original target has passed. */
+    c = (struct frame_clock){.submitted = edge + 16867, .spare = 35};
+    assert(phase_due(&c, edge + 33533 - 8000, 0, edge) == edge + 33533);
+    assert(!c.spare);
+    assert(phase_due(&c, edge + 33534, 0, edge) == edge + 33534);
+
+    /* Invalid calibration, a gap, or a time reversal uses the existing
+     * cadence, including drop feedback and catch-up behavior. */
+    const uint64_t inputs[][3] = {
+        {edge, edge + 1000, 0}, {edge, edge + 1000, edge + 2000},
+        {edge + 15000000, edge + 15000001, edge}, {edge, edge + 90000, edge},
+        {edge + 1000, edge, edge}, {0, edge, edge}
+    };
+    for (unsigned i = 0; i < sizeof inputs / sizeof *inputs; ++i) {
+        now = inputs[i][1];
+        c = (struct frame_clock){.next = inputs[i][0] + 16667,
+                                .submitted = inputs[i][0], .spare = 35, .adjust = true};
+        struct frame_clock original = c;
+        assert(phase_due(&c, now, 1, inputs[i][2]) == frame_due(&original, now, 1));
+        assert(!c.spare && c.next == original.next && c.cooldown == original.cooldown);
+    }
+}
+
 int main(void)
 {
+    check_phase();
     struct frame_clock c = {0};
     uint64_t start = UINT64_C(0xffffffff) - 512;
     for (unsigned n = 0; n < 60000; ++n) {

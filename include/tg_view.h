@@ -12,6 +12,7 @@ struct tg_view {
     int menu, renderer, pipefd[2];
     pthread_t worker;
     atomic_bool failed;
+    atomic_uint_fast64_t latch_us;
     bool (*notify)(bool);
 };
 

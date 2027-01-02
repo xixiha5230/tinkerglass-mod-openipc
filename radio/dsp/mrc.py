@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Resident two-branch HT20 snapshots for ANT2 and ANT3.
+"""Resident HT20 snapshots for the two projections of four RX paths.
 
 The existing Q3 acquisition word and detail bit remain in place. Each
 halfword also holds signed five-bit U (sum, bits 15:11) and V (difference,

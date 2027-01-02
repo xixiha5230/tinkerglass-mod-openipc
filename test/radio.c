@@ -46,6 +46,9 @@ int main(void)
     assert(!oi_valid(&p, 0));
 
     assert(oi_transfer_bytes(OI_ABI) == 64 + OI_CAPACITY);
+    assert(oi_antenna_mask(OI_ABI) == 0x0f);
+    assert(oi_antenna_mask(OI_WIDE_ABI) == 0x0c);
+    assert(oi_antenna_mask(0) == 0 && oi_antenna_mask(3) == 0 && oi_antenna_mask(5) == 0);
     assert(oi_initial_gain(OI_ABI) == 2 && oi_initial_gain(OI_WIDE_ABI) == -15);
     assert(oi_next_gain(-15, 100 * 16, 16) == -15);
     assert(oi_next_gain(-14, 35 * 16, 16) == -14);

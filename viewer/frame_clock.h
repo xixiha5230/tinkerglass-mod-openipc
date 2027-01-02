@@ -10,8 +10,8 @@
  * Carry a fractional microsecond remainder for the nominal refresh.
  * Never multiply by a session-wide frame count or replay an old backlog. */
 struct frame_clock {
-    uint64_t next;
-    unsigned remainder, cooldown;
+    uint64_t next, submitted;
+    unsigned remainder, cooldown, spare;
     bool adjust;
 #if OPENIPC_DEBUG
     uint64_t resets, catchup, max_hold;
@@ -70,6 +70,53 @@ static inline uint64_t frame_due(struct frame_clock *clock, uint64_t now, unsign
     if (due < now) return now;
 #if OPENIPC_DEBUG
     if (due - now > clock->max_hold) clock->max_hold = due - now;
+#endif
+    return due;
+}
+
+/* Project VOP0 configuration ticks at exactly 60 Hz in thirds of a
+ * microsecond. Reduce before subtracting so a new observation after t
+ * and long-running sessions work across every 50 ms boundary. */
+static inline uint64_t next_latch(uint64_t t, uint64_t edge)
+{
+    uint64_t elapsed = t % 50000 + 50000 - edge % 50000;
+    return t + (50000 - elapsed * 3 % 50000 + 1) / 3;
+}
+
+/* Give the previous picture time to reach VIDEO0. Aim the next submit
+ * just after that latch so the two pictures land on separate refreshes.
+ * All times are CLOCK_MONOTONIC microseconds. */
+static inline uint64_t phase_due(struct frame_clock *c, uint64_t now, unsigned after,
+                                 uint64_t edge)
+{
+    if (!edge || now < edge || now - edge > 15000000 || !c->submitted ||
+        now < c->submitted || now - c->submitted > 50000 || after >= 3) {
+        c->spare = 0;
+        return frame_due(c, now, after);
+    }
+    /* N3 1080p60: allow ~3.45 ms for delivery to the plane and 0.2 ms
+     * past its predicted latch. The longest possible hold is 20.317 ms. */
+    uint64_t target = next_latch(c->submitted + 3450, edge) + 200;
+
+    /* A sustained lead of 8 ms or two more complete pictures permits
+     * one shorter interval. Keep at least 11 ms between submissions on
+     * this path. Never discard a picture to regain phase. */
+    if (target > now + 8000) ++c->spare;
+    else c->spare = 0;
+    uint64_t due = target;
+    if (c->spare >= 36 || after >= 2) {
+        due = now;
+        c->spare = 0;
+    }
+    if (due < c->submitted + 11000) due = c->submitted + 11000;
+    if (due < now) due = now;
+
+    /* Keep the fallback clock warm if the monitor loses the display. */
+    c->next = due + 16667;
+    c->adjust = false;
+    c->cooldown = 0;
+#if OPENIPC_DEBUG
+    if (due - now > c->max_hold) c->max_hold = due - now;
 #endif
     return due;
 }

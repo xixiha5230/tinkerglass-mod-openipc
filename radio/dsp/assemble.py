@@ -24,6 +24,7 @@ from . import (
     ldpc,
     ldpc_fast,
     phy,
+    quad,
     rate,
     resident,
     scan,
@@ -166,7 +167,7 @@ def build_n3_const_blob() -> bytes:
 
 
 def assemble(*, wide: bool) -> tuple[bytes, bytes]:
-    """Build a streaming, dual-input image and validate its boot sequence."""
+    """Build a streaming, two-projection image and validate its boot sequence."""
     boot_bytes, boot_words = kern.build_clean_bootstrap(
         boot_addr=DEFAULT_BOOT_ADDR,
         stage_addr=DEFAULT_STAGE_ADDR,
@@ -259,6 +260,8 @@ def assemble(*, wide: bool) -> tuple[bytes, bytes]:
 
     sec0_pmem, words = asm.finalize(align_bytes=32)
     verify_ack(words, asm.labels)
+    if not wide:
+        quad.verify(words, asm.labels)
     n3_const_blob = build_n3_const_blob()
     headers = build_header_table(full_size_first=True)
     layouts = build_profile_table()
@@ -280,16 +283,16 @@ def assemble(*, wide: bool) -> tuple[bytes, bytes]:
         (2, HEADER_TABLE, headers),
         (2, PROFILE_TABLE, layouts),
         (2, ingest.N3_Q3_RAW_DMEM, test_input),
-        (2, rate.FIXTURE, rate.build_fixture() + rate.build_table()),
+        (2, rate.FIXTURE, rate.build_fixture(wide=wide) + rate.build_table()),
         (2, window.DIAG_DMEM, bytes(0x70000 - window.DIAG_DMEM)),
     ]
     # The boot test reuses the join scratch before streaming starts.
     assert selftest.CODES + 4 * selftest.SAMPLES <= window.JOIN_DMEM + 0x1000
     sec_list.extend(
         [
-            (2, window.JOIN_DMEM + 0x1000, rate.difference_fixture()),
+            (2, window.JOIN_DMEM + 0x1000, rate.difference_fixture(wide=wide)),
             (2, resident.BASE, bytes(resident.SIZE)),
-            (2, cursor.BASE, diversity.initial_state()),
+            (2, cursor.BASE, (diversity if wide else quad).initial_state()),
         ]
     )
     for _, address, payload in sec_list:

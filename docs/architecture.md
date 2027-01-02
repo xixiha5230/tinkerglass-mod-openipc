@@ -19,7 +19,7 @@ The stock Transmission page and these edits use the same confirmation in [openip
 ## Follow a frame
 
 ```text
-N3 ANT2 + ANT3
+N3 ANT0–ANT3 (HT20)
     │
     ▼
 RXDFE sample ring → CEVA DSP → M7 → internal USB → A55
@@ -44,13 +44,21 @@ RXDFE sample ring → CEVA DSP → M7 → internal USB → A55
 
 ### Pacing the decoder
 
-The [frame clock](../viewer/frame_clock.h) schedules decoder submissions at 60 Hz. With one more complete picture queued it shortens the current wait by up to 30 µs. With two queued it shortens the wait by up to 500 µs. The existing immediate catch-up path handles larger backlogs. With no surplus, the nominal cadence and gap handling stay in effect.
+The [frame clock](../viewer/frame_clock.h) schedules complete pictures on the consumer side of the queue. The receiver and HEVC reader can still deliver a burst while the decoder waits. The clock preserves submission order and leaves the queue's existing overload policy in place.
 
-The viewer reuses the existing VIDEO0 frame and drop counters. If the display reports a drop and the queue has a spare picture, a single 2 ms adjustment can move the next submission away from the refresh boundary. A 60-frame cooldown limits these adjustments. Stale feedback expires at the next sample. The scheduler preserves submission order and leaves the queue's existing overload policy in place.
+On the N3's 60 Hz panel the [display monitor](../viewer/tg_view.c) periodically brackets one VOP0 configuration interrupt. While video is active it makes up to 21 short reads every six seconds, retrying a failed attempt after 1.5 seconds. It ignores busy locks, [unrecognized counters and wide timing intervals](../include/display_edge.h). Only the monotonic timestamp crosses to the decoder thread. The monitor clears it when video progress stops.
+
+The clock estimates the first refresh available to the previous picture using a 3.45 ms allowance for decoding and display queueing. It aims to submit the next picture 200 µs after that refresh. Two more queued pictures or 36 consecutive frames with over 8 ms to spare allow an earlier submission, with a minimum interval of 11 ms on this path. A backlog of three or more retains immediate catch-up. The scheduler neither skips pictures nor waits for a new keyframe to adjust timing.
+
+At startup, after a gap over 50 ms or without a valid observation in the last 15 seconds, the viewer uses its original 60 Hz clock. One or two additional pictures shorten the wait by up to 30 or 500 µs respectively. A VIDEO0 drop with a buffered picture permits one 2 ms adjustment with a 60-frame cooldown. The monitoring path runs in both builds. Per-frame timing reports remain exclusive to Debug.
 
 ### Why the two widths differ
 
-For **HT20**, ANT2 and ANT3 observe the same channel. CEVA combines the branches, demaps the frame and transfers soft decisions to two A55 decoding workers. For **HT40**, the front end tunes two adjacent halves. CEVA preserves both projections for the [wide-channel decoder](../radio/ht40.c) and the A55 uses three workers. HT40 trades receive diversity for bandwidth. A successful build verifies the image and transfer layout. Measuring receiver performance requires hardware.
+For **HT20**, the radio and M7 agree on mask `0x0f`. One 64-bit record holds four simultaneous pairs of signed I/Q bytes. The [four-path estimator](../radio/dsp/quad.py) uses each path’s energy and all six cross-correlations to choose complex weights. It keeps them fixed across a packet, including training that straddles a sample block. After a discontinuity the next block can establish new weights.
+
+During the input transpose, CEVA rotates and adds ANT0 and ANT1 to form P, and ANT2 and ANT3 to form Q. The sum P + Q drives packet detection. Both the sum and difference P − Q feed the two existing FFT paths and joint payload demapper. This groups four observations into two before the FFT. It preserves the 24 KiB DMA block, the two A55 decoding workers and the original packet schedule. Four independent per-subcarrier channel estimates would require a different design.
+
+For **HT40**, mask `0x0c` selects two adjacent half-channels with signed 16-bit I/Q. CEVA preserves both projections for the [wide-channel decoder](../radio/ht40.c) and the A55 uses three workers. The build verifies the image and transfer layout. Measuring receiver performance requires hardware.
 
 ### Reading the DSP sources
 

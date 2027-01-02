@@ -10,7 +10,15 @@
 enum { OI_STREAM = 0x4943504f, OI_PULSE = 0x5043504f, OI_END = 0x4543504f };
 enum { OI_ABI = 2, OI_CAPACITY = 10240 };
 enum { OI_WIDE_ABI = 4, OI_STORAGE = 2 * (800 + 96 * 80) };
-enum { OI_RATE = 30720000, OI_ANTS = 12, OI_GAIN = 2 };
+enum { OI_RATE = 30720000, OI_GAIN = 2 };
+/* The N3 RXDFE packs either four signed IQ8 lanes on the same channel
+ * or two IQ16 half-channels into each 64-bit sample. Both sides of the
+ * USB handshake must agree with the DSP selected before tuning. */
+static inline unsigned oi_antenna_mask(unsigned abi)
+{
+    return abi == OI_ABI ? 0x0fu : abi == OI_WIDE_ABI ? 0x0cu : 0u;
+}
+
 static inline int oi_initial_gain(unsigned abi)
 {
     if (abi == OI_WIDE_ABI) return -15;

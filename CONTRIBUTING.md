@@ -27,10 +27,26 @@ The outputs are `dist/tinkerglass-mod-zv300.zip` and `dist/SHA256SUMS`. Generate
 | --- | --- | --- |
 | `bash build.sh` or `bash build.sh --release` | `dist/` | Failure warnings only. No profiling clocks, histograms, or session report writes. |
 | `bash build.sh --debug` | `dist/debug/` | Adds a debug version suffix, informational logs and timing summaries for bench tests. |
+| `bash build.sh --bench` | `dist/bench/` | Adds local mode control with release logging. |
+| `bash build.sh --bench-debug` | `dist/bench-debug/` | Includes both local mode control and debug measurements. |
 
-Both builds use the same compiler optimizations, radio images, frame scheduler and recorder settings. Debug uses a temporary source tree with a private copy of [build_mode.h](include/build_mode.h). The SDK, native archives and host fixtures all compile with that header. Release keeps the counters used for the live OSD, timeouts and recovery. There is no runtime logging switch.
+All builds use the same compiler optimizations, radio images, frame scheduler and recorder settings. Local variants use a temporary source tree with a private copy of [build_mode.h](include/build_mode.h). The SDK, native archives and host fixtures all compile with that header. Release keeps the counters used for the live OSD, timeouts and recovery. There is no runtime logging switch.
 
 Keep per-packet and per-frame probes inside `#if OPENIPC_DEBUG`. Use `OPENIPC_INFO` for occasional menu diagnostics and keep side effects out of its arguments. The release build discards those arguments. The package test checks the manifest and both ELF files. Run `python3 test/package.py dist/debug/tinkerglass-mod-zv300.zip --debug` to verify a debug build explicitly.
+
+### Switch a stationary N3 from the host
+
+Use a `--bench` or `--bench-debug` package on a cooled stationary setup with the aircraft off and ADB already authorized. Back up any Find My Drone clip first. Reception can replace it after two seconds. Set `ANDROID_SERIAL` to the target N3 or pass `--serial` for each command.
+
+```sh
+python3 scripts/mode.py status
+python3 scripts/mode.py openipc
+python3 scripts/mode.py dji
+```
+
+The [host tool](scripts/mode.py) publishes a one-time request under the mod’s private run directory. The [bench handler](preload/bench_mode.h) posts it to the goggles’ UI queue. Requests use the same receiver and return functions as the aircraft menu. Repeating the current selection leaves it running. `waiting` means OpenIPC is selected and awaiting video. `live` means the viewer is playing. A DJI return waits for viewer shutdown and stock radio service restoration. On timeout, check status. The tool never retries a switch, sends keys or selects a different DJI aircraft.
+
+Only publish the standard release package. Release and plain debug builds omit the control endpoint.
 
 ### What gets built
 

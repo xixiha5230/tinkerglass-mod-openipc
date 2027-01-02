@@ -38,6 +38,9 @@ static const tg_display_api *display;
 static atomic_bool enabled;
 static struct openipc_list list; /* UI thread only */
 static bool pending;
+#if OPENIPC_BENCH
+static void start_mode_control(void);
+#endif
 
 /* Keep the original call chain intact, including other aircraft providers.
  * The EW library loads after mod init on N3. Do not cache a failed lookup. */
@@ -70,6 +73,9 @@ API int tg_mod_init(const tg_host *h)
     openipc_settings_init(h);
     openipc_install_service(h);
     atomic_store(&enabled, true);
+#if OPENIPC_BENCH
+    start_mode_control();
+#endif
     return 0;
 }
 
@@ -277,24 +283,33 @@ void openipc_return_failed(void)
     notice(&r, OPENIPC_RETURN_FAILED);
 }
 
+/* Shared by the confirmed menu selection and the optional bench control.
+ * The receiver owns admission and starts the viewer on the UI thread. */
+static enum openipc_result request_input(struct openipc_request *request)
+{
+    const struct openipc_receiver *rx = host->service_get(OPENIPC_SERVICE, OPENIPC_SERVICE_VERSION);
+    struct openipc_input input;
+    if (!openipc_read_input(&input)) return OPENIPC_UNAVAILABLE;
+    *request = (struct openipc_request){
+        .channel = input.channel, .width_mhz = input.width, .gain = 2,
+        .diversity = true, .align_rx = true
+    };
+    return rx && rx->request ? rx->request(request) : OPENIPC_UNAVAILABLE;
+}
+
 static void commit_openipc(void *owner, void *box)
 {
     (void)owner;
     if (!switched(box) || openipc_selected()) return;
-    const struct openipc_receiver *rx = host->service_get(OPENIPC_SERVICE, OPENIPC_SERVICE_VERSION);
-    struct openipc_input input;
-    if (!openipc_read_input(&input)) {
-        openipc_input_failed((openipc_selected() ? openipc_selected_channel() : TUNE_DEFAULT), false);
-        return;
-    }
-    struct openipc_request request = {
-        .channel = input.channel, .width_mhz = input.width, .gain = 2,
-        .diversity = true, .align_rx = true
-    };
-    enum openipc_result result = rx && rx->request ? rx->request(&request) : OPENIPC_UNAVAILABLE;
+    struct openipc_request request = {.channel = TUNE_DEFAULT, .width_mhz = 20};
+    enum openipc_result result = request_input(&request);
     if (result != OPENIPC_ACCEPTED) notice(&request, result);
     OPENIPC_INFO(host, "OpenIPC selection ch=%u result=%d", result == OPENIPC_ACCEPTED && openipc_selected() ? openipc_selected_channel() : request.channel, result);
 }
+
+#if OPENIPC_BENCH
+#include "bench_mode.h"
+#endif
 
 /* The check mark is local to this picker. Preserve the actual DJI aircraft
  * and its pairing, even while the OpenIPC source is selected. */

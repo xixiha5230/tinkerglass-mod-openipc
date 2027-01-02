@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts import bench
+from scripts import bench, mode
 
 
 def fixture(t, **changes):
@@ -177,6 +177,37 @@ class Bench(unittest.TestCase):
         self.assertTrue(a["baseline"] and a["reports"])
         self.assertFalse(b["baseline"] or b["reports"])
         self.assertFalse(bench.summarize([a, b], 2)["reports"])
+
+
+class Mode(unittest.TestCase):
+    def test_explicit_requests_and_status_only_rechecks(self):
+        for action, states in (("openipc", ("starting", "waiting")),
+                               ("openipc", ("live",)),
+                               ("dji", ("returning", "stopping", "restoring", "dji"))):
+            with mock.patch.object(mode, "request", side_effect=[("42", s) for s in states]) as send, \
+                    mock.patch.object(mode.time, "sleep"):
+                self.assertEqual(mode.select("selected", action), states[-1])
+                self.assertEqual(send.call_args_list, [mock.call("selected", action)] +
+                                 [mock.call("selected", "status", "42")] * (len(states) - 1))
+
+    def test_rejection_never_resends_or_falls_back_to_keys(self):
+        for state in ("busy", "recording", "playback", "expired", "unavailable", "need-key"):
+            with mock.patch.object(mode, "request", return_value=("42", state)) as send:
+                with self.assertRaises(SystemExit):
+                    mode.select("selected", "dji")
+                send.assert_called_once_with("selected", "dji")
+        with mock.patch.object(mode.subprocess, "run") as run:
+            for args in (("", "status"), ("selected", "toggle"), ("selected", "dji", "1;2")):
+                with self.assertRaises(ValueError):
+                    mode.request(*args)
+            run.assert_not_called()
+            run.return_value = mock.Mock(returncode=0, stdout="43 live\n")
+            with self.assertRaises(SystemExit):
+                mode.request("selected", "status", "42")
+            self.assertEqual(run.call_args.args[0][:4], ["adb", "-s", "selected", "shell"])
+            run.return_value = mock.Mock(returncode=41)
+            with self.assertRaisesRegex(SystemExit, "--bench"):
+                mode.select("selected", "openipc")
 
 
 if __name__ == "__main__":
