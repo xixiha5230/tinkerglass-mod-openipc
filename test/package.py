@@ -110,6 +110,10 @@ def verify(path: Path, debug: bool = False, bench: bool = False) -> None:
                         relocs = subprocess.check_output(
                             [Path(ndk) / "llvm-readelf", "--relocs", "-"], input=data)
                         assert b"tg_mod_id" not in relocs, "Interposable module id reference"
+                        assert b"DuStatusMenuUavSwitchSpecialMenuDataSource_At" in exports, name
+                        assert not {b"MxBindableMenu_Postreload",
+                                    b"MxBindableMenuItemSelectorDataSource_Size",
+                                    b"MxBindableMenuItemSelectorDataSource_DisplayNameForIndex"} & exports, name
                         # Analog also exports these hooks. tg_sym_next must receive
                         # our function's address even when Analog is loaded first.
                         for hook in (b"DuStatusMenuStatusMenuDataSource_At",

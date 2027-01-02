@@ -8,7 +8,7 @@
 
 Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its own antennas and decodes 1080p HEVC in hardware. You can watch without an external Wi-Fi adapter or a computer.
 
-**[简体中文](README.zh-CN.md)** · **[Download v0.4.27](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.27)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
+**[简体中文](README.zh-CN.md)** · **[Download v0.4.28](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.28)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
 
 </div>
 
@@ -19,34 +19,26 @@ Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its ow
 
 ## Inside the goggles
 
-These menus were recorded on an N3 running **v0.4.19**. The screenshots show only the UI and are placed over a single AI-generated landscape. The red OTG notice comes from the USB connection.
+Set up the receiver in **Tinkerglass → Mods → OpenIPC**. Choose the video source in **Status → Switch**. Both screens below are from an N3.
 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
+      <img src="docs/images/openipc-settings.png" width="100%" alt="OpenIPC settings in Tinkerglass showing CH161, 20 MHz and Record OSD on">
+      <br><strong>1 · Match the transmitter</strong><br>
+      Set the band, primary channel and width. Use <b>Record OSD</b> to include the goggles menus and OSD in recordings.
+    </td>
+    <td width="50%" align="center" valign="top">
       <img src="docs/images/select-aircraft.jpg" width="100%" alt="Stock aircraft picker with a green check beside OpenIPC below DJI O4 Air Unit Pro">
-      <br><strong>1 · Select OpenIPC</strong><br>
+      <br><strong>2 · Select OpenIPC</strong><br>
       Open <b>Status</b>, choose <b>Switch</b> at the top right and confirm OpenIPC in the aircraft list.
-    </td>
-    <td width="50%" align="center" valign="top">
-      <img src="docs/images/frequency.jpg" width="100%" alt="OpenIPC frequency list in Transmission, Pilot with CH161 5805MHz selected">
-      <br><strong>2 · Set the primary channel</strong><br>
-      In <b>Transmission → Pilot</b>, open <b>OpenIPC 频率</b> (frequency). Match the transmitter’s primary channel.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top">
-      <img src="docs/images/bandwidth.jpg" width="100%" alt="Separate OpenIPC bandwidth selector with 20 MHz selected and 40 MHz available">
-      <br><strong>3 · Match the width</strong><br>
-      In <b>OpenIPC 带宽</b> (width), select 20 or 40 MHz. Confirm to retune without selecting the aircraft again.
-    </td>
-    <td width="50%" align="center" valign="top">
-      <img src="docs/images/reception.jpg" width="100%" alt="OpenIPC Status with receiving video highlighted on CH 161, 5805 MHz, HT20">
-      <br><strong>4 · Check live video</strong><br>
-      In <b>Status</b>, the green check beside <b>正在接收视频</b> confirms video is reaching the display. OpenIPC stays selected across signal loss.
     </td>
   </tr>
 </table>
+
+The green check next to the receiving status confirms the goggles are displaying video. A signal interruption keeps the selected source.
+
+<sub>The settings view is from v0.4.28. The stock picker is from v0.4.19 and uses an AI-generated landscape behind the UI.</sub>
 
 <details>
 <summary><strong>How do I adjust brightness or turn on defogging during live video?</strong></summary>
@@ -59,23 +51,21 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 ## First picture
 
-- **Goggles** — DJI Goggles N3 (`zv300`). The v0.4.27 ZIP supports **`01.00.0900`** (build `29024`) and **`01.00.1500`** (build `41539`).
+- **Goggles** — DJI Goggles N3 (`zv300`). The v0.4.28 ZIP supports **`01.00.0900`** (build `29024`) and **`01.00.1500`** (build `41539`).
 - **Client** — use a [Tinkerglass](https://github.com/tinkerglass-org/tinkerglass) build that lists **Goggles N3**. A client that lists only Goggles 3 cannot install this mod.
 - **Camera** — an OpenIPC transmitter using the [profile below](#receiver-settings) and its matching **64-byte pairing file** (`gs.key`). The ZIP contains no pairing files.
 
-If you have Analog installed, upgrade OpenIPC to v0.4.27. This fixes a freeze when opening **Status** from the stock DJI menu. You can keep both mods installed.
-
 ### Install and pair
 
-1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.27/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.27/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
+1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.28/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.28/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
 
 2. **Install in Tinkerglass.** Connect the N3 over USB. Open **Mods → Add or remove mods → Add Mod from ZIP file**. If the ZIP option is hidden, enable **More → Developer mode → Show and install untrusted mods** for this session. Select the ZIP, choose **Review**, keep any other mods you want, then **Install**. Wait for **Mods are running**.
 
 3. **Pair once.** With the receiver idle, open **Mods → OpenIPC** and import `gs.key` under **接收配置**. Skip this if already paired to the same transmitter. **Saved** confirms the upload. A live picture confirms the match.
 
-4. **Start receiving.** Open **Status**, choose **Switch** and confirm **OpenIPC**. The initial setting is **CH161 (5805 MHz), 20 MHz**. You can adjust both under **Transmission → Pilot** while waiting for video. The picture appears after a validated WFB session and a complete frame.
+4. **Start receiving.** Open **Status**, choose **Switch** and confirm **OpenIPC**. The initial setting is **CH161 (5805 MHz), 20 MHz**. You can adjust both under **Tinkerglass → Mods → OpenIPC** while waiting for video. The picture appears after a validated WFB session and a complete frame.
 
-**To return to DJI**, confirm your original model under **Status → Switch**. The mod leaves DJI pairing settings intact.
+**To change sources**, choose the target in **Status → Switch**. OpenIPC finishes recording and releases the receiver and video layer before handing control to the new source. Select OpenIPC again and confirm to resume with the saved settings. Cancelling keeps the previous source running. Select your original DJI model to return to DJI with its pairing settings intact.
 
 <details>
 <summary><strong>Updating, starting at power-on or removing the mod</strong></summary>
@@ -88,9 +78,9 @@ If you have Analog installed, upgrade OpenIPC to v0.4.27. This fixes a freeze wh
 
 ## Receiver settings
 
-Start with **20 MHz**. At this width, OpenIPC combines all four N3 receive paths on the same channel. **Transmission → Pilot** and **Tinkerglass → OpenIPC** share the same receiver settings. Changing them leaves the transmitter untouched.
+Start with **20 MHz**. At this width, OpenIPC combines all four N3 receive paths on the same channel. Changes on the goggles leave the transmitter untouched.
 
-On the goggles, open **tinkerglass → Mods → OpenIPC** to set **Band**, **Frequency** and **Bandwidth**. The stock DJI transmission menu keeps its Chinese labels.
+On the goggles, open **tinkerglass → Mods → OpenIPC** to set **Band**, **Frequency** and **Bandwidth**. The stock Transmission menu contains only DJI controls.
 
 **During live video, the receiver waits for confirmation.** The card at the top shows the actual channel and width while you edit the fields below. Close the entire Tinkerglass console to confirm the final selection once. **Cancel** is selected by default. Cancel or Back keeps the original receiver and recording running. **Switch** interrupts video and starts listening on the new channel.
 
@@ -111,7 +101,7 @@ After the first picture on a channel, confirmation also applies during signal lo
 <details>
 <summary><strong>It says “Connecting” or the picture disappeared. What should I check?</strong></summary>
 
-Leave OpenIPC selected. Confirm the transmitter is sending, then check the primary channel and width in **Transmission → Pilot**. Check the WFB link ID, radio port and HEVC profile against the table. If you changed transmitters, import the matching `gs.key` pairing file while the receiver is idle. After a signal interruption the receiver waits for a decodable picture.
+Leave OpenIPC selected. Confirm the transmitter is sending, then check the primary channel and width in **Tinkerglass → Mods → OpenIPC**. Check the WFB link ID, radio port and HEVC profile against the table. If you changed transmitters, import the matching `gs.key` pairing file while the receiver is idle. After a signal interruption the receiver waits for a decodable picture.
 
 </details>
 <details>
@@ -143,6 +133,8 @@ After a brief reconnection, the player may show a duration longer than the lates
 </details>
 
 ## What has been tested
+
+**v0.4.28** was tested with a local release build on N3 firmware **01.00.1500** (41539), Tinkerglass `7cc0e64` and Analog 0.11.1. From **Status → Switch**, we selected Analog, switched to OpenIPC, then switched to Analog and back. Each source showed its own status row. On CH161 at 20 MHz the display counter averaged 59.84 and 60.02 fps over 40 and 60 seconds respectively. All 102 one-second samples showed live video. These short runs do not establish reception range or long-term signal stability. For **01.00.0900** (29024), we ran host tests and installation previews only.
 
 **v0.4.27** was tested on an N3 running **01.00.1500** (41539), Tinkerglass `7a625d7` and Analog 0.11.1. The stock aircraft picker showed both OpenIPC and Analog. We started video on CH161, opened Status during reception, returned to DJI and started OpenIPC again. The 10 saved Find My Drone segments contained 1,783 frames over 29.72 seconds at 1080p60. For **01.00.0900** (29024), testing covered host tests and installation previews only.
 

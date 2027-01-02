@@ -3,7 +3,7 @@
   "schema": 3,
   "id": "openipc",
   "name": "OpenIPC",
-  "version": "0.4.27",
+  "version": "0.4.28",
   "summary": "N3 Select Aircraft entry, WFB receiver and hardware HEVC viewer for OpenIPC.",
   "description": "Select OpenIPC in the stock aircraft picker. Uses the N3 internal receiver with a user-supplied WFB pairing file. Waits across signal loss and returns to the previous DJI selection on confirmation. For stationary bench use only.",
   "platforms": {
@@ -25,7 +25,8 @@
     "Reports actual VIDEO0 progress to a dedicated stock liveview model on the UI thread. Leaves DJI notifications and flight state intact.",
     "Publishes measured HEVC bitrate and WFB fragment quality to the stock OSD while video is displayed.",
     "Uses a stock Status list item for the selected input, waiting for video and signal recovery.",
-    "Choose the receiver frequency and channel width in Transmission or OpenIPC settings. Confirm a live retune on the goggles before video is interrupted.",
+    "Use Status > Switch to select a video source. OpenIPC releases the receiver and display before forwarding a switch to another input.",
+    "Choose the frequency and channel width in Tinkerglass > Mods > OpenIPC. Confirm a live retune on the goggles before video is interrupted.",
     "Uses the stock recorder for manual Quick Bar recording with a live picture and writable microSD.",
     "Record OSD includes the goggles OSD and menus in both manual and Find My Drone recordings. Turn it off for camera video only.",
     "Find My Drone can replace the previous clip after two seconds of video, even without a microSD card."
@@ -75,7 +76,7 @@
         "preload/connection_ui.c",
         "preload/video_model.c",
         "preload/playback.c",
-        "preload/transmission.c",
+        "preload/picker.c",
         "preload/rx_settings.c",
         "build/deps/tinkerglass/device/runtime/common/tgc.c",
         "preload/recorder.c",

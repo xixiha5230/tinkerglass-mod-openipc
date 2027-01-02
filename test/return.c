@@ -9,6 +9,7 @@ static bool selected, busy, withdrawing, reject;
 bool openipc_selected(void) { return selected; }
 bool openipc_aircraft_busy(void) { return busy; }
 bool openipc_returning(void) { return withdrawing; }
+bool openipc_forward_choice(bool ready) { (void)ready; return false; }
 bool openipc_request_return(void)
 {
     ++requests;
@@ -60,6 +61,23 @@ int main(void)
     assert(return_step(100, 100, 200, 203, true, true) == RETURN_ABORT);
     assert(return_step(100, 100, 12050, 12100, true, false) == RETURN_ABORT);
     assert(return_step(100, 100, 200, 949, true, false) == RETURN_COMMIT);
+
+    /* A running stock service can precede both video release and the
+     * old picker returning to stock. A transient release is insufficient. */
+    struct input_ready r = {0};
+    assert(acquire_step(&r, 100, 200, 201, false, false) == RETURN_WAIT);
+    assert(acquire_step(&r, 100, 300, 301, true, false) == RETURN_WAIT);
+    assert(acquire_step(&r, 100, 500, 501, true, false) == RETURN_WAIT);
+    assert(acquire_step(&r, 100, 0, 601, false, false) == RETURN_WAIT && !r.since);
+    assert(acquire_step(&r, 100, 700, 701, true, false) == RETURN_WAIT);
+    assert(acquire_step(&r, 100, 850, 851, false, false) == RETURN_WAIT && !r.since);
+    assert(acquire_step(&r, 100, 900, 1151, true, false) == RETURN_WAIT && !r.since);
+    assert(acquire_step(&r, 100, 1200, 1201, true, false) == RETURN_WAIT);
+    assert(acquire_step(&r, 100, 1700, 1701, true, false) == RETURN_WAIT && r.since == 1700);
+    assert(acquire_step(&r, 100, 1950, 1951, true, false) == RETURN_WAIT);
+    assert(acquire_step(&r, 100, 2200, 2201, true, false) == RETURN_COMMIT);
+    assert(acquire_step(&r, 100, 2300, 2301, true, true) == RETURN_ABORT && !r.since);
+    assert(acquire_step(&r, 100, 0, 12100, false, false) == RETURN_ABORT);
 
     box = 1;
     COMMIT(model, &box);

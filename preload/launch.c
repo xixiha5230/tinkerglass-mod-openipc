@@ -32,7 +32,7 @@
 
 static char control[384], radio_control[384], launch[384], console_status[384];
 static uint64_t requested, retry;
-static _Atomic uint64_t token, returning;
+static _Atomic uint64_t token, returning, acquiring;
 static const tg_display_api *display;
 static const tg_host *host;
 static bool selected, shown, switching;
@@ -71,10 +71,15 @@ bool openipc_selected(void)
     return selected;
 }
 
+bool openipc_acquiring(void)
+{
+    return atomic_load(&acquiring) != 0;
+}
+
 #if OPENIPC_BENCH
 bool openipc_transitioning(void)
 {
-    return switching || tuning || (!selected && atomic_load(&running));
+    return openipc_acquiring() || switching || tuning || (!selected && atomic_load(&running));
 }
 #endif
 
@@ -130,6 +135,7 @@ static void leave(void)
     if (!selected) return;
     selected = false;
     tuning = 0;
+    openipc_reset_prompts();
     openipc_playback_reset();
     openipc_record_video(false);
     atomic_store(&stopping, true);
@@ -159,18 +165,20 @@ bool openipc_request_return(void)
     return true;
 }
 
-static bool radio_restored(void)
+static bool stock_receiver_ready(void)
 {
-    /* The outgoing receiver can still be active while its session is draining. */
-    if (!atomic_load(&radio_lease)) return true;
     char prop[PROP_VALUE_MAX];
     return radio_released(radio_control) &&
            __system_property_get("dji.sdrs_agent_service", prop) > 0 && !strcmp(prop, "1") &&
            __system_property_get("init.svc.dji_sdrs_agent", prop) > 0 && !strcmp(prop, "running");
 }
 
-/* The native Transmission page may remain open during a signal gap.
- * A settings change invalidates an old confirmation. A transparent
+static bool radio_restored(void)
+{
+    return !atomic_load(&radio_lease) || stock_receiver_ready();
+}
+
+/* A settings change invalidates an old confirmation. A transparent
  * watchdog restart of the same input keeps the confirmation valid. */
 uint64_t openipc_tune_session(void)
 {
@@ -203,7 +211,6 @@ static bool change_input(struct openipc_input target)
      * WAIT -> WAIT so an open status list drops its old channel. */
     openipc_page(PAGE_WAIT);
     openipc_refresh_status();
-    openipc_tune_changed();
     return true;
 }
 
@@ -233,7 +240,7 @@ static void apply_config(struct input_change c, bool receiving)
         if (action == TUNE_WAIT) return;
         if (c.status == OPENIPC_NEED_KEY) openipc_input_failed(c.input.channel, true);
         else if (action == TUNE_CONFIRM) {
-            if (!openipc_tune_prompt(c.input, PROMPT_SETTINGS)) return;
+            if (!openipc_tune_prompt(c.input)) return;
             /* Settings has already written the draft. Restore the active
              * pair even if Back dismisses the box without a callback.
              * Only a positive answer saves the new pair permanently. */
@@ -476,7 +483,7 @@ static void *observe(void *unused)
         openipc_find_step(measurement, attached && measurement.clean);
         uint64_t released = 0, returned = 0;
         if (handoff) {
-            if (viewer_released(id, phase, openipc_record_idle()) && radio_restored())
+            if (viewer_released(id, phase, openipc_record_released()) && radio_restored())
                 returned = handoff;
         } else if (retuning) {
             if (!openipc_find_owned())
@@ -515,12 +522,81 @@ static void *observe(void *unused)
     return NULL;
 }
 
-static enum openipc_result choose(const struct openipc_request *r)
+static enum openipc_result start_input(const struct openipc_request *r, bool resumed);
+static struct openipc_request incoming;
+static struct input_ready input_ready;
+static atomic_bool acquire_posted;
+static _Atomic uint64_t available;
+
+/* The previous input leaves through its own picker callback. Recheck its
+ * selection on the UI thread before creating any OpenIPC video objects. */
+static void acquire_ui(void *arg)
+{
+    uint64_t id = (uintptr_t)arg;
+    if (id != atomic_load(&acquiring)) return;
+    uint64_t now = session_ms(), proof = atomic_load(&available);
+    enum return_action step = acquire_step(&input_ready, id, proof, now,
+        proof && openipc_previous_idle(), openipc_aircraft_busy());
+    if (step == RETURN_WAIT) {
+        atomic_store(&acquire_posted, false);
+        return;
+    }
+    atomic_store(&acquiring, 0);
+    openipc_end_acquire();
+    enum openipc_result result = step == RETURN_COMMIT ? start_input(&incoming, true) : OPENIPC_BUSY;
+    if (result != OPENIPC_ACCEPTED) {
+        openipc_page(PAGE_DJI);
+        if (result == OPENIPC_BUSY) openipc_return_failed();
+        else openipc_input_failed(incoming.channel, result == OPENIPC_NEED_KEY);
+    }
+    OPENIPC_RESULT(host, result == OPENIPC_ACCEPTED,
+                   "OpenIPC input handoff result=%d elapsed_ms=%llu", result,
+                   (unsigned long long)(now - id));
+}
+
+/* This short-lived worker only exists during a switch from another input.
+ * It never calls EW or waits on the UI thread. */
+static void *wait_previous(void *arg)
+{
+    uint64_t id = (uintptr_t)arg;
+    while (atomic_load(&acquiring) == id) {
+        usleep(100000);
+        if (atomic_load(&acquiring) != id || atomic_load(&acquire_posted)) continue;
+        struct owners p;
+        bool ready = stock_receiver_ready() && read_display_owners(&p) && permitted(p, getpid(), 0);
+        atomic_store(&available, ready ? session_ms() : 0);
+        atomic_store(&acquire_posted, true);
+        if (display->ui_post(acquire_ui, arg)) atomic_store(&acquire_posted, false);
+    }
+    return NULL;
+}
+
+static enum openipc_result acquire_previous(const struct openipc_request *r, uint64_t now)
+{
+    pthread_t worker;
+    incoming = *r;
+    input_ready = (struct input_ready){0};
+    atomic_store(&acquire_posted, false);
+    atomic_store(&acquiring, now);
+    if (pthread_create(&worker, NULL, wait_previous, (void *)(uintptr_t)now)) {
+        atomic_store(&acquiring, 0);
+        return OPENIPC_UNAVAILABLE;
+    }
+    pthread_detach(worker);
+    if (!openipc_yield_previous()) {
+        atomic_store(&acquiring, 0);
+        return OPENIPC_BUSY;
+    }
+    openipc_page(PAGE_SWITCH);
+    return OPENIPC_ACCEPTED;
+}
+
+static enum openipc_result start_input(const struct openipc_request *r, bool resumed)
 {
     if (!control[0] || !r || !channel_supported(r->channel) || !tune_width(r->width_mhz))
         return OPENIPC_UNAVAILABLE;
     uint64_t now = session_ms();
-    if (atomic_load(&running) || openipc_aircraft_busy()) return OPENIPC_BUSY;
+    if (atomic_load(&running) || openipc_acquiring() || openipc_aircraft_busy()) return OPENIPC_BUSY;
     /* The initial read also covers a choice committed before the SDK
      * watcher has seen the most recent settings file. */
     atomic_store(&applied_revision, atomic_load(&config_revision));
@@ -528,6 +604,10 @@ static enum openipc_result choose(const struct openipc_request *r)
     if (!openipc_read_input(&input)) return OPENIPC_UNAVAILABLE;
     if (!internal_channel(r->channel)) return OPENIPC_WRONG_BAND;
     if (!have_key()) return OPENIPC_NEED_KEY;
+    enum input_origin origin = openipc_origin();
+    /* A new owner appearing mid-switch supersedes the old request. */
+    if (origin == INPUT_INVALID || (resumed && origin != INPUT_STOCK)) return OPENIPC_BUSY;
+    if (origin == INPUT_OTHER) return acquire_previous(r, now);
     channel = input.channel;
     width = input.width;
     atomic_store(&console_input, tune_word(input));
@@ -556,6 +636,11 @@ static enum openipc_result choose(const struct openipc_request *r)
     selected = switching = true;
     openipc_page(PAGE_SWITCH);
     return OPENIPC_ACCEPTED;
+}
+
+static enum openipc_result choose(const struct openipc_request *r)
+{
+    return start_input(r, false);
 }
 
 void openipc_install_service(const tg_host *h)

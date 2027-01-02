@@ -72,6 +72,7 @@ void openipc_finish_return(bool ready)
     struct deferred d = pending;
     pending = (struct deferred){0};
     if (!d.model) {
+        if (openipc_forward_choice(ready)) return;
         /* The original DJI aircraft was already selected in the DJI
          * model. No product change or new pairing action is required. */
         if (ready) openipc_dismiss_menu();

@@ -308,6 +308,13 @@ bool openipc_record_idle(void)
     return rm && by_id && native.state(rm) == REC_IDLE && by_id(rm, 1) == REC_IDLE;
 }
 
+/* The observer owns route and rate. Do not let a subsequent video
+ * provider inherit a pending restore from our recorder. */
+bool openipc_record_released(void)
+{
+    return !route.restore && !rate.restore && openipc_record_idle();
+}
+
 static enum rec_button quick_action(void)
 {
     if (!openipc_selected() || !native.supported || openipc_aircraft_busy())

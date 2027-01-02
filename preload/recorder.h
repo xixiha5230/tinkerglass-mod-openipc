@@ -13,6 +13,7 @@ void openipc_record_step(uint64_t picture, uint64_t since);
 bool openipc_record_live(void);
 int openipc_record_source(void);
 bool openipc_record_idle(void);
+bool openipc_record_released(void);
 bool openipc_record_changing(void);
 void openipc_record_end(void);
 #endif

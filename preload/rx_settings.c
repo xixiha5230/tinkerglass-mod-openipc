@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* The goggles' settings page and the DJI Transmission page must observe
- * the same pair. Use core.settings' writer, lock and atomic file replace. */
+/* Tinkerglass owns receiver settings. Commit a confirmed pair with
+ * core.settings' writer, lock and atomic file replace. */
 #define _GNU_SOURCE
 #include <string.h>
 #include "tg.h"

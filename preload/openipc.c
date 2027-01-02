@@ -106,6 +106,7 @@ static void commit_openipc(void *owner, void *box);
 static void commit_return(void *owner, void *box);
 static void commit_tune(void *owner, void *box);
 static void dismiss_tune(void *owner, void *box);
+enum prompt_source { PROMPT_AIRCRAFT, PROMPT_SETTINGS };
 static bool dialog(const struct openipc_request *r, enum openipc_result reply, enum prompt_source source)
 {
     bool retune = source != PROMPT_AIRCRAFT;
@@ -206,8 +207,15 @@ static bool switched(void *box)
  * that popup has returned. No browser movement reconfigures the radio. */
 static uint64_t tune_owner;
 static struct openipc_input candidate;
-static enum prompt_source tune_source;
 static bool tune_queued;
+
+void openipc_reset_prompts(void)
+{
+    pending = false;
+    tune_owner = 0;
+    tune_queued = false;
+    candidate = (struct openipc_input){0};
+}
 
 static bool current_input(struct openipc_input target)
 {
@@ -223,16 +231,15 @@ static void show_tune(void *arg)
         return;
     }
     struct openipc_request r = {.channel = candidate.channel, .width_mhz = candidate.width};
-    if (!dialog(&r, OPENIPC_ACCEPTED, tune_source)) candidate = (struct openipc_input){0};
+    if (!dialog(&r, OPENIPC_ACCEPTED, PROMPT_SETTINGS)) candidate = (struct openipc_input){0};
 }
 
-bool openipc_tune_prompt(struct openipc_input target, enum prompt_source source)
+bool openipc_tune_prompt(struct openipc_input target)
 {
     uint64_t session = openipc_tune_session();
     if (!session || !tune_center(target.channel, target.width) || current_input(target) ||
         tune_queued || (candidate.channel && tune_owner == session)) return false;
     tune_owner = session;
-    tune_source = source;
     candidate = target;
     tune_queued = true;
     if (display->ui_post(show_tune, NULL) == 0) return true;
@@ -263,7 +270,7 @@ static void commit_tune(void *owner, void *box)
     if (!target.channel || !tune_owner || tune_owner != openipc_tune_session()) return;
     if (!openipc_retune(target))
         dialog(&(struct openipc_request){.channel=target.channel, .width_mhz=target.width},
-               OPENIPC_BUSY, tune_source);
+               OPENIPC_BUSY, PROMPT_SETTINGS);
 }
 
 static void commit_return(void *owner, void *box)
@@ -307,6 +314,16 @@ static void commit_openipc(void *owner, void *box)
 #include "bench_mode.h"
 #endif
 
+bool openipc_picker_enabled(void)
+{
+    return atomic_load(&enabled);
+}
+
+int openipc_picker_row(void *source)
+{
+    return list.built && source && list.source == source ? list.base : -1;
+}
+
 /* The check mark is local to this picker. Preserve the actual DJI aircraft
  * and its pairing, even while the OpenIPC source is selected. */
 API int CURRENT(void *model)
@@ -318,7 +335,7 @@ API int CURRENT(void *model)
 
 API void PICK(void *model, int index)
 {
-    if (openipc_returning()) return;
+    if (openipc_returning() || (openipc_acquiring() && !openipc_reselecting(model, index))) return;
     if (atomic_load(&enabled) && list.source) {
         enum selection result = openipc_select(&list, index);
         if (result == IGNORE) return;

@@ -18,6 +18,23 @@ static inline enum return_action return_step(uint64_t started, uint64_t proof, u
     return started == proof && sampled >= started && now - sampled < 750 && restored
          ? RETURN_COMMIT : RETURN_WAIT;
 }
+
+/* The service, video plane and selected row can change independently.
+ * Require fresh, consecutive observations after the previous input exits.
+ * This window only applies to a handoff from another provider. */
+struct input_ready { uint64_t since, last; };
+static inline enum return_action acquire_step(struct input_ready *r, uint64_t started,
+                                             uint64_t sampled, uint64_t now, bool released, bool busy)
+{
+    enum return_action action = return_step(started, started, sampled, now, released, busy);
+    if (action != RETURN_COMMIT || now - sampled > 250) {
+        *r = (struct input_ready){0};
+        return action == RETURN_ABORT ? RETURN_ABORT : RETURN_WAIT;
+    }
+    if (!r->since || sampled - r->last > 250) r->since = sampled;
+    r->last = sampled;
+    return sampled - r->since >= 500 ? RETURN_COMMIT : RETURN_WAIT;
+}
 bool openipc_returning(void);
 bool openipc_request_return(void);
 void openipc_finish_return(bool ready);
@@ -38,9 +55,8 @@ void *openipc_status_item(enum openipc_page page, unsigned channel);
 bool openipc_aircraft_busy(void);
 uint64_t openipc_tune_session(void);
 bool openipc_retune(struct openipc_input input);
-enum prompt_source { PROMPT_AIRCRAFT, PROMPT_TRANSMISSION, PROMPT_SETTINGS };
-bool openipc_tune_prompt(struct openipc_input input, enum prompt_source source);
-void openipc_tune_changed(void);
+bool openipc_tune_prompt(struct openipc_input input);
+void openipc_reset_prompts(void);
 
 /* Only the receiver may decide that hardware is available. This is a
  * nonblocking UI-thread service, not permission to switch a DJI aircraft. */
@@ -66,6 +82,16 @@ struct openipc_list {
 };
 enum { OPENIPC_TABLE_MAX = 13 };
 enum selection { KEEP_DJI, SELECT_OPENIPC, IGNORE };
+bool openipc_picker_enabled(void);
+int openipc_picker_row(void *source);
+bool openipc_acquiring(void);
+enum input_origin { INPUT_STOCK, INPUT_OTHER, INPUT_INVALID };
+enum input_origin openipc_origin(void);
+bool openipc_yield_previous(void);
+bool openipc_reselecting(void *model, int row);
+bool openipc_previous_idle(void);
+void openipc_end_acquire(void);
+bool openipc_forward_choice(bool ready);
 static inline int openipc_size(struct openipc_list *list, void *source, int rows, bool ready)
 {
     if (!ready || !source || rows <= 0 || rows > OPENIPC_TABLE_MAX) {
