@@ -57,10 +57,14 @@ def verify(path: Path, debug: bool = False, bench: bool = False) -> None:
     assets = images | {"tile.rgba", "LICENSE", "NOTICE"}
     expected = {PREFIX + "assets/" + name for name in assets}
     expected |= {PREFIX + "openipc.so", PREFIX + "bin/viewer"}
+    screenshots = {"images/" + name: ROOT / name for name in manifest["images"]}
+    assert screenshots, "Missing marketplace cover"
     with ZipFile(path) as archive:
         entries = archive.namelist()
         assert len(entries) == len(set(entries))
-        assert set(entries) == {"release.json"} | {"files/" + name for name in expected}
+        assert set(entries) == {"release.json", *screenshots} | {"files/" + name for name in expected}
+        for name, source in screenshots.items():
+            assert archive.read(name) == source.read_bytes(), name
         release = json.loads(archive.read("release.json"))
         assert release["schema"] == 1 and release["sdk"] == "1.10.0"
         assert release["manifest"] == manifest, "Unexpected manifest or build mode"
@@ -137,7 +141,8 @@ def verify(path: Path, debug: bool = False, bench: bool = False) -> None:
                     assert (marker in data) == debug, (name, marker, "unexpected build mode")
                 for token in (b"/Users/", b"/home/", b"/private/tmp/", b"--pipe\0", b"--bench\0"):
                     assert token not in data, (name, token)
-    print(f"Verified OpenIPC {manifest['version']} for zv300, {len(expected)} device files")
+    print(f"Verified OpenIPC {manifest['version']} for zv300, {len(expected)} device files, "
+          f"{len(screenshots)} marketplace screenshots")
 
 
 if __name__ == "__main__":

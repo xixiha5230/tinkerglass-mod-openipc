@@ -42,7 +42,7 @@ if [[ "$mode" != release ]]; then
     out+="/$mode"
     mod="$work/mod"
     mkdir -p "$mod/build"
-    cp -R assets include preload radio scripts test viewer "$mod/"
+    cp -R assets docs include preload radio scripts test viewer "$mod/"
     ln -s "$root/build/deps" "$mod/build/deps"
     "$python" - "$mod" "$mode" <<'PY'
 import json, sys

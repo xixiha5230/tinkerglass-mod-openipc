@@ -12,6 +12,10 @@
   "sdk": "^1.10.0",
   "license": "AGPL-3.0-or-later",
   "maturity": "alpha",
+  "images": [
+    "docs/images/openipc-settings.png",
+    "docs/images/select-aircraft.jpg"
+  ],
   "default": false,
   "requires": {
     "core.menu": "^1.0.0",
