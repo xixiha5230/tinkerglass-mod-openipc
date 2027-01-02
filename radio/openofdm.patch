@@ -77,9 +77,12 @@
      if (!boot_buf || !rpc_buf) {
          fprintf(stderr, "s2_radio: cannot read DSP assets (%s, %s)\n", dsp_boot_path, dsp_rpc_path);
          free(boot_buf); free(rpc_buf);
-@@ -782,7 +783,7 @@
+@@ -782,7 +783,9 @@
          /* Only calibrate pre-ADC analog RFIC DCOC when RXDFE d[29] == 0 (e4f47d2 DC-hole mode). */
-         if (g_s2_ucal && tuned_nco_step == 0u) s2_ucal_after(ant_mask);
+-        if (g_s2_ucal && tuned_nco_step == 0u) s2_ucal_after(ant_mask);
++        /* HT20 checks digital offsets in the AP before starting the DSP.
++         * Avoid fitting the analog trims to packets on an active channel. */
++        if (g_s2_ucal && tuned_nco_step == 0u && ant_mask != 0x0fu) s2_ucal_after(ant_mask);
          fprintf(stderr, "s2_radio: AMT Lite tuned %d MHz (lo=%u kHz, nco_step=0x%08x, %s MS/s, %d-ant mask=0x%x, gain=%d dB, nco=%d)\n",
 -                freq_mhz, tuned_lo_khz, tuned_nco_step, band_narrow ? "17.0" : "27.0", n_ants, ant_mask, gain_db, use_nco);
 +                freq_mhz, tuned_lo_khz, tuned_nco_step, "30.72", n_ants, ant_mask, gain_db, use_nco);

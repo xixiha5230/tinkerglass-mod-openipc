@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Extend the pinned OpenOFDM USB client with one stream type. Reuse its
- * board selection, calibration, claim, release and RPC framing unchanged. */
+/* Extend the pinned OpenOFDM USB client with one stream type. Keep board
+ * selection, factory trims and RPC framing. HT20 checks DC in the AP. */
 #define _GNU_SOURCE
 #include "view/s2_radio.c"
 #include "input.h"

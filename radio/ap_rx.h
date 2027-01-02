@@ -38,6 +38,39 @@ static int oi_send(volatile struct oi_transfer *p, volatile struct oi_control *r
 }
 
 #include "wide_gain.h"
+#include "quad_dc.h"
+
+/* AMT starts a 512 KiB ring before we arm the DSP's larger one. Only
+ * the zero-offset, four-lane profile can reapply its current NCO step
+ * to strobe the RXDFE descriptors without changing the tuned channel.
+ * No observation or refresh is allowed once packet processing begins. */
+static void oi_quad_settle(void)
+{
+    const volatile struct s2_amt_lite_mailbox *mb =
+        (const volatile struct s2_amt_lite_mailbox *)(uintptr_t)S2_AMT_LITE_MAILBOX_GLOBAL;
+    if (mb->state != S2_AMT_LITE_RUNNING || mb->tune.ant_mask != 0x0fu || mb->tune.nco_step) return;
+    const uint32_t base = S2_IQ_RING_SAFE_BASE, size = 0x80000u;
+    const uint32_t start = cm7_cycles();
+    uint32_t previous = s2_rxdfe_write_ptr();
+    struct oi_dc_probe probe = {0};
+    unsigned retries = 0;
+    while ((uint32_t)(cm7_cycles() - start) < 15u * OI_MS) {
+        uint32_t cur = s2_rxdfe_write_ptr() & ~7u;
+        /* Stay behind the writer and never reuse a window after wrap. */
+        if (cur < base + 2 * OI_DC_BYTES || cur >= base + size ||
+            ((cur - previous) & (size - 1)) < 2 * OI_DC_BYTES) continue;
+        previous = cur;
+        const volatile int8_t *iq = (const volatile int8_t *)(uintptr_t)(cur - 2 * OI_DC_BYTES);
+        enum oi_dc_result result = oi_dc_sample(&probe, iq);
+        if (result == OI_DC_MORE) continue;
+        if (result == OI_DC_CLEAN || retries == 6) break;
+        if (s2_amt_lite_rpc_fast(S2_AMT_LITE_SET_NCO, 0, 0, 0)) break;
+        ++retries;
+        cm7_delay_cycles(OI_MS / 4);
+        previous = s2_rxdfe_write_ptr();
+        probe.count = 0;
+    }
+}
 
 static void oi_stream(const struct s2_usb_cmd *request, struct s2_usb_rsp *reply)
 {
@@ -53,6 +86,7 @@ static void oi_stream(const struct s2_usb_cmd *request, struct s2_usb_rsp *reply
         send_rsp(reply);
         return;
     }
+    if (abi == OI_ABI) oi_quad_settle();
     reply->v0 = abi;
     reply->v1 = OI_RATE;
     reply->v2 = antennas;

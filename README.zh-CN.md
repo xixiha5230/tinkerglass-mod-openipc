@@ -8,7 +8,7 @@
 
 在原厂「选择机型」里选 OpenIPC，N3 就能用自带天线接收 WFB-ng 图传，硬件解码 1080p HEVC。无需外接网卡，也不用电脑转发视频。
 
-**[English](README.md)** · **[下载 v0.4.28](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.28)** · [首次出画](#首次出画) · [接收参数](#接收参数)
+**[English](README.md)** · **[下载 v0.4.29](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.29)** · [首次出画](#首次出画) · [接收参数](#接收参数)
 
 </div>
 
@@ -51,13 +51,13 @@
 
 ## 首次出画
 
-- **眼镜**仅支持 DJI Goggles N3（`zv300`）。v0.4.28 的同一个安装包支持 **`01.00.0900`**（`29024`）和 **`01.00.1500`**（`41539`）。
+- **眼镜**仅支持 DJI Goggles N3（`zv300`）。v0.4.29 的同一个安装包支持 **`01.00.0900`**（`29024`）和 **`01.00.1500`**（`41539`）。
 - **客户端**请选用明确列出 **Goggles N3** 的 [Tinkerglass](https://github.com/tinkerglass-org/tinkerglass) 版本。只列出 Goggles 3 的客户端无法安装本模组。
 - **发射端**需要符合[下方参数](#接收参数)的 OpenIPC 设备，以及对应的 **64 字节配对文件 `gs.key`**。安装包不附带 `gs.key` 文件。
 
 ### 安装与配对
 
-1. **下载模组。** 获取 [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.28/tinkerglass-mod-zv300.zip) 和 [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.28/SHA256SUMS)，[核对校验值与构建来源](CONTRIBUTING.md#verify-a-release)。保留 ZIP 原样，无需解压。
+1. **下载模组。** 获取 [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.29/tinkerglass-mod-zv300.zip) 和 [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.29/SHA256SUMS)，[核对校验值与构建来源](CONTRIBUTING.md#verify-a-release)。保留 ZIP 原样，无需解压。
 
 2. **用 Tinkerglass 安装。** 通过 USB 连接 N3，进入 **Mods → Add or remove mods → Add Mod from ZIP file**。若看不到 ZIP 入口，在 **More → Developer mode** 勾选 **Show and install untrusted mods**，仅对本次会话生效。选中 ZIP，点 **Review** 核对变更，保留其他需要的模组，再点 **Install**，等待显示 **Mods are running**。
 
@@ -133,6 +133,8 @@
 </details>
 
 ## 实际验证到了哪一步？
+
+**v0.4.29 发布前台架版**在 N3 固件 **01.00.1500**（41539）、CH161、20 MHz 和 1080p60 HEVC 下实测。连续 12 次重新启动接收器均恢复出画，其中 6 次检测并修正了输入偏置。采样期间，纠错前 WFB 分片缺失率合计 1.54%，纠错后没有记录到 RTP 丢包。启动检查耗时中位数为 0.91 ms，最长为 12.86 ms。尚未验证接收距离和飞行表现。旧固件 **01.00.0900**（29024）本次通过主机测试和安装预演。
 
 **v0.4.28** 普通构建在 N3 固件 **01.00.1500**（41539）、Tinkerglass `7cc0e64` 和 Analog 0.11.1 上实测。通过「状态 → 切换」从模拟图传进入 OpenIPC，再切回模拟图传并重新进入 OpenIPC。状态页随图传切换，显示当前来源的内容。CH161、20 MHz 下，两轮分别采样 40 秒和 60 秒，显示计数平均为 59.84 和 60.02 帧每秒。按秒采集的 102 个样本均有画面。这两轮短测无法判断接收距离和长期信号稳定性。旧固件 **01.00.0900**（29024）本次仅做了主机测试和安装预演。
 

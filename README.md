@@ -8,7 +8,7 @@
 
 Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its own antennas and decodes 1080p HEVC in hardware. You can watch without an external Wi-Fi adapter or a computer.
 
-**[简体中文](README.zh-CN.md)** · **[Download v0.4.28](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.28)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
+**[简体中文](README.zh-CN.md)** · **[Download v0.4.29](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.29)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
 
 </div>
 
@@ -51,13 +51,13 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 ## First picture
 
-- **Goggles** — DJI Goggles N3 (`zv300`). The v0.4.28 ZIP supports **`01.00.0900`** (build `29024`) and **`01.00.1500`** (build `41539`).
+- **Goggles** — DJI Goggles N3 (`zv300`). The v0.4.29 ZIP supports **`01.00.0900`** (build `29024`) and **`01.00.1500`** (build `41539`).
 - **Client** — use a [Tinkerglass](https://github.com/tinkerglass-org/tinkerglass) build that lists **Goggles N3**. A client that lists only Goggles 3 cannot install this mod.
 - **Camera** — an OpenIPC transmitter using the [profile below](#receiver-settings) and its matching **64-byte pairing file** (`gs.key`). The ZIP contains no pairing files.
 
 ### Install and pair
 
-1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.28/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.28/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
+1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.29/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.29/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
 
 2. **Install in Tinkerglass.** Connect the N3 over USB. Open **Mods → Add or remove mods → Add Mod from ZIP file**. If the ZIP option is hidden, enable **More → Developer mode → Show and install untrusted mods** for this session. Select the ZIP, choose **Review**, keep any other mods you want, then **Install**. Wait for **Mods are running**.
 
@@ -133,6 +133,8 @@ After a brief reconnection, the player may show a duration longer than the lates
 </details>
 
 ## What has been tested
+
+**v0.4.29 pre-release bench builds** ran on N3 firmware **01.00.1500** (41539), CH161, 20 MHz and 1080p60 HEVC. Live video resumed in 12 consecutive receiver restarts. Six starts triggered correction of a measured input offset. Across the sampled restart sessions, 1.54% of WFB fragments were missing before error correction and no RTP packets were reported lost afterward. The startup check took a median of 0.91 ms and at most 12.86 ms in these runs. Reception range and flight performance remain untested. For **01.00.0900** (29024), validation covered host tests and installation previews only.
 
 **v0.4.28** was tested with a local release build on N3 firmware **01.00.1500** (41539), Tinkerglass `7cc0e64` and Analog 0.11.1. From **Status → Switch**, we selected Analog, switched to OpenIPC, then switched to Analog and back. Each source showed its own status row. On CH161 at 20 MHz the display counter averaged 59.84 and 60.02 fps over 40 and 60 seconds respectively. All 102 one-second samples showed live video. These short runs do not establish reception range or long-term signal stability. For **01.00.0900** (29024), we ran host tests and installation previews only.
 

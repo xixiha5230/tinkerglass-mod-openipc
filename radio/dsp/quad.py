@@ -281,13 +281,17 @@ def _anchor(a: ca.CevaAsm) -> None:
     a.nop(5)
     rx._negative(a, 2, "quad_rank")
     a.mov_d_to_r(0, 15)
-    # A fallback chosen by energy alone provides no evidence of
-    # phase agreement across lanes. Never freeze that on idle noise.
+    # Only extend a match with score > ceil(3*E/4). The E/4 fallback
+    # and noisy near-ties may choose this tile but cannot hold the next.
     a.shift(14, -2, 4)
+    a.nop(5)
+    a.sub(14, 4, 4)
     a.nop(5)
     a.sub(12, 4, 4)
     a.nop(5)
+    rx._negative(a, 4, "quad_low_corr")
     rx._store(a, CONFIDENCE, 4)
+    a.label("quad_low_corr")
 
 
 def _phase(a: ca.CevaAsm) -> None:
@@ -449,6 +453,9 @@ def _guard_preamble(a: ca.CevaAsm) -> None:
     # must not prevent the new packet from training on all four lanes.
     rx._load(a, CONFIDENCE, 4)
     rx._zero(a, 4, "quad_power")
+    # Only the next tile can contain the remainder of this training
+    # sequence. A confirmed packet has its own ST_ACTIVE hold.
+    rx._set(a, CONFIDENCE, 0)
     a.mov32_r(TAIL, 0)
     a.mov32_d(0xF8F8F8F8, 12)
     a.nop(4)
@@ -561,6 +568,20 @@ def verify(words: list[int], labels: dict[str, int]) -> None:
     assert run(quiet, rate.STEP) == aligned  # avoid adapting to silence
     assert run(weak, rate.STEP) != aligned
     beams(448, -448)
+    # Repeated strong tails must not renew the split-preamble allowance.
+    # A tracked packet still holds its beams until it finishes.
+    assert run((24, 0, 0, 20, -18, 0, 0, -10)) == aligned
+    assert run(weak, rate.STEP) == aligned
+    for _ in range(3):
+        assert run(weak, rate.STEP, active=True) == aligned
+    assert run(weak, rate.STEP) != aligned
+    beams(448, -448)
+    # A score below the new threshold must not take a lock on the next preamble.
+    run((12, 0, 12, 0, 0, 0, 0, 0))
+    assert sim.read_u32(CONFIDENCE) == 0
+    run(weak, rate.STEP)
+    beams(448, -448)
+
     # Discontinuity overrides stale packet state and a strong tail.
     run((-128, 127) * 4)
     run(weak, rate.GAP, active=True)
