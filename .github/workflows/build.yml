@@ -59,6 +59,8 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      zip_sha256: ${{ steps.verify.outputs.sha256 }}
     permissions:
       contents: write
       id-token: write
@@ -69,8 +71,11 @@ jobs:
           name: openipc-zv300
           path: dist
       - name: Verify the transferred archive
+        id: verify
         working-directory: dist
-        run: sha256sum --check SHA256SUMS
+        run: |
+          sha256sum --check SHA256SUMS
+          echo "sha256=$(sha256sum tinkerglass-mod-zv300.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: dist/tinkerglass-mod-zv300.zip
@@ -83,3 +88,31 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "OpenIPC $GITHUB_REF_NAME · DJI Goggles N3" \
             --notes 'Alpha for stationary bench use only. Do not fly. Targets N3 firmware 01.00.0900 (29024) and 01.00.1500 (41539). Built with Tinkerglass SDK 1.10.0. Install the intact tinkerglass-mod-zv300.zip in Tinkerglass. Use a matching 64-byte gs.key pairing file. Default CH161 (5805 MHz), 20 MHz. HT40 is experimental. Automated checks cover the build and offline installation plan. They do not validate operation on goggles.'
+
+  # Retry a failed announcement without publishing the GitHub release again.
+  marketplace:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Announce the release to Tinkerglass and verify the listed ZIP
+        env:
+          ZIP_SHA256: ${{ needs.release.outputs.zip_sha256 }}
+        run: |
+          response="$RUNNER_TEMP/tinkerglass-repo.json"
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 45 \
+            --retry 3 --retry-all-errors --retry-max-time 180 \
+            --request POST --output "$response" \
+            "https://api.tinkerglass.org/repos/github.com/$GITHUB_REPOSITORY/-/releases/$GITHUB_REF_NAME"
+          jq -e --arg repo "https://github.com/$GITHUB_REPOSITORY" \
+            --arg tag "$GITHUB_REF_NAME" --arg digest "$ZIP_SHA256" '
+            .url == $repo and any(.releases[];
+              .tag == $tag and any(.mods.openipc[]?;
+                .sha256 == $digest and .manifest.id == "openipc" and
+                ("v" + .manifest.version) == $tag and (has("yanked") | not)))
+          ' "$response" >/dev/null || {
+            echo "::error::Tinkerglass did not confirm the published OpenIPC ZIP for $GITHUB_REF_NAME"
+            exit 1
+          }
+          echo "Tinkerglass lists OpenIPC $GITHUB_REF_NAME with SHA-256 $ZIP_SHA256"
