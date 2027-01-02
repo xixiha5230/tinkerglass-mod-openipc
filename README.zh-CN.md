@@ -8,7 +8,7 @@
 
 在原厂「选择机型」里选 OpenIPC，N3 就能用自带天线接收 WFB-ng 图传，硬件解码 1080p HEVC。无需外接网卡，也不用电脑转发视频。
 
-**[English](README.md)** · **[下载 v0.4.25](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.25)** · [首次出画](#首次出画) · [接收参数](#接收参数)
+**[English](README.md)** · **[下载 v0.4.26](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.26)** · [首次出画](#首次出画) · [接收参数](#接收参数)
 
 </div>
 
@@ -59,13 +59,13 @@
 
 ## 首次出画
 
-- **眼镜**仅支持 DJI Goggles N3（`zv300`），固件 **`01.00.0900`**，内部版本 `29024`。
+- **眼镜**仅支持 DJI Goggles N3（`zv300`）。v0.4.26 的同一个安装包支持 **`01.00.0900`**（`29024`）和 **`01.00.1500`**（`41539`）。
 - **客户端**请选用明确列出 **Goggles N3** 的 [Tinkerglass](https://github.com/tinkerglass-org/tinkerglass) 版本。只列出 Goggles 3 的客户端无法安装本模组。
 - **发射端**需要符合[下方参数](#接收参数)的 OpenIPC 设备，以及对应的 **64 字节配对文件 `gs.key`**。安装包不附带 `gs.key` 文件。
 
 ### 安装与配对
 
-1. **下载模组。** 获取 [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.25/tinkerglass-mod-zv300.zip) 和 [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.25/SHA256SUMS)，[核对校验值与构建来源](CONTRIBUTING.md#verify-a-release)。保留 ZIP 原样，无需解压。
+1. **下载模组。** 获取 [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.26/tinkerglass-mod-zv300.zip) 和 [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.26/SHA256SUMS)，[核对校验值与构建来源](CONTRIBUTING.md#verify-a-release)。保留 ZIP 原样，无需解压。
 
 2. **用 Tinkerglass 安装。** 通过 USB 连接 N3，进入 **Mods → Add or remove mods → Add Mod from ZIP file**。若看不到 ZIP 入口，在 **More → Developer mode** 勾选 **Show and install untrusted mods**，仅对本次会话生效。选中 ZIP，点 **Review** 核对变更，保留其他需要的模组，再点 **Install**，等待显示 **Mods are running**。
 
@@ -86,7 +86,7 @@
 
 ## 接收参数
 
-建议先用 **20 MHz**。在这个带宽下，v0.4.25 会同时使用 N3 的四路天线，合并从同一频道收到的信号。「图传 → 飞手」与「Tinkerglass → OpenIPC」共用同一份接收设置。修改眼镜参数不会改变发射端配置。
+建议先用 **20 MHz**。在这个带宽下，OpenIPC 会同时使用 N3 的四路天线，合并从同一频道收到的信号。「图传 → 飞手」与「Tinkerglass → OpenIPC」共用同一份接收设置。修改眼镜参数不会改变发射端配置。
 
 在眼镜的 **tinkerglass → Mods → OpenIPC** 中调整 **Band**（频段）、**Frequency**（接收频率）和 **Bandwidth**（信道带宽）。DJI 原厂图传菜单仍显示中文。
 
@@ -141,6 +141,8 @@
 </details>
 
 ## 实际验证到了哪一步？
+
+**v0.4.26 发布前测试版**在 N3 固件 **01.00.1500**（41539）和 Tinkerglass `7a625d7` 上实测。使用 CH161、20 MHz、1080p60 HEVC，确认直播、返回 DJI 和重新出画。正常退出后，逐段读取「找飞机」的 10 个录像文件，共 1,743 帧、29.05 秒，均为 1080p60。退出后原厂编码器恢复到原来的 50 fps。旧固件 **01.00.0900**（29024）本次通过主机测试和安装预演，未降级重测。
 
 **v0.4.25 发布前测试版**在 N3 静止台架上使用固件 **01.00.0900**、CH161、20 MHz 和 1080p60 HEVC。已确认四路天线均有接收数据，关闭性能诊断后另做了 5 分钟直播验证。播放器会根据屏幕刷新时刻缩短等待解码的时间。相邻两帧可能赶上同一次刷新，屏幕只显示其中一帧。尚未验证接收距离和飞行表现。
 

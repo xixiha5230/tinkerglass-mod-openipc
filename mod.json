@@ -3,11 +3,11 @@
   "schema": 3,
   "id": "openipc",
   "name": "OpenIPC",
-  "version": "0.4.25",
+  "version": "0.4.26",
   "summary": "N3 Select Aircraft entry, WFB receiver and hardware HEVC viewer for OpenIPC.",
   "description": "Select OpenIPC in the stock aircraft picker. Uses the N3 internal receiver with a user-supplied WFB pairing file. Waits across signal loss and returns to the previous DJI selection on confirmation. For stationary bench use only.",
   "platforms": {
-    "zv300": "1.0.900"
+    "zv300": "1.0.900 || 1.0.1500"
   },
   "sdk": "^1.10.0",
   "license": "AGPL-3.0-or-later",
@@ -20,7 +20,7 @@
   "capabilities": [
     "Adds an OpenIPC row to Select Aircraft. Requests video only after switch confirmation.",
     "Leaves the DJI aircraft list, its selected aircraft and pairing settings intact.",
-    "Temporarily configures the OpenOFDM receiver path in RAM for the selected bench session. Supports 5500–5720 and 5745–5885 MHz on N3 build 29024. Defaults to 20 MHz. 40 MHz is experimental.",
+    "Temporarily configures the OpenOFDM receiver path in RAM for the selected bench session. Supports 5500–5720 and 5745–5885 MHz on N3 builds 29024 and 41539. Defaults to 20 MHz. 40 MHz is experimental.",
     "Processes WFB packets locally with wfb-ng and FFmpeg. Pairing files stay outside the release.",
     "Reports actual VIDEO0 progress to a dedicated stock liveview model on the UI thread. Leaves DJI notifications and flight state intact.",
     "Publishes measured HEVC bitrate and WFB fragment quality to the stock OSD while video is displayed.",

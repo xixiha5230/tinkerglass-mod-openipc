@@ -538,7 +538,7 @@ static enum openipc_result choose(const struct openipc_request *r)
         return OPENIPC_UNAVAILABLE;
     }
     openipc_record_prepare(host);
-    openipc_find_prepare(host);
+    openipc_find_prepare(host, n3_device_build());
     requested = now;
     ++tune_epoch;
     backoff = 500;

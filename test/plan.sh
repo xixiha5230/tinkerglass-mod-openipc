@@ -13,4 +13,7 @@ if [[ ${#core[@]} -ne 1 || ! -f "${core[0]}" ]]; then
     echo 'Expected one N3 core bundle in build/deps/tinkerglass/out/' >&2
     exit 1
 fi
-node --import tsx "$root/test/plan.mjs" "${core[0]}" "$root/dist/tinkerglass-mod-zv300.zip" "$@"
+plan=(node --import tsx "$root/test/plan.mjs" "${core[0]}" "$root/dist/tinkerglass-mod-zv300.zip")
+"${plan[@]}" "${1:-}" 01.00.0900
+# Releases before 0.4.26 only supported 0900.
+"${plan[@]}" "" 01.00.1500

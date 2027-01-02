@@ -63,7 +63,7 @@ The SDK checkout is pinned to [225afd6](https://github.com/tinkerglass-org/tinke
 ## Run focused checks
 
 - `bash test/run.sh` runs the host tests without a device. These cover menu state, storage gates, session state, channel geometry, video queue pressure, loss and recovery. The OpenMAX lifecycle test uses the headers fetched by `bash scripts/deps.sh`. It checks the clean and display-only graphs against an in-memory IL implementation. Install `pkg-config` and the FFmpeg 7 or newer development libraries to include the in-memory RTP test. A missing host FFmpeg is reported as a skip.
-- `bash test/plan.sh` uses the real SDK planner and a memory-only N3 filesystem after building. It verifies adding, reading back, keeping and removing the release. For an upgrade preview, use `bash test/plan.sh /path/to/previous.zip`.
+- `bash test/plan.sh` exercises the pinned SDK's flat layout for 01.00.0900 and versioned layout for 01.00.1500 in memory. It verifies adding, reading back, keeping and removing the same ZIP. Use `bash test/plan.sh /path/to/previous.zip` to preview an upgrade on 01.00.0900.
 - `python3 test/package.py dist/tinkerglass-mod-zv300.zip` compares the package with the current local build. It expects the corresponding files under `build/radio/`. Use the release checksum for downloads from another build host.
 
 Keep test data synthetic. Never commit pairing files, device reports, recordings, runtime logs, host application bundles or generated firmware. Describe the tested firmware and distinguish a planner preview from physical hardware results.

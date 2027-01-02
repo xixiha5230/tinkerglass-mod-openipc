@@ -12,7 +12,10 @@ import time
 # scoped to the current UI. Polling after an acknowledgement only asks for status.
 REQUEST = r"""
 test "$(getprop ro.product.device)" = e3t_zv300 || exit 40
-case "$(getprop dji.prop.external_version)" in 01.00.09.00|01.00.0900) ;; *) exit 40 ;; esac
+case "$(getprop dji.prop.external_version):$(getprop ro.build.version.incremental)" in
+    01.00.09.00:29024|01.00.0900:29024|01.00.15.00:41539|01.00.1500:41539) ;;
+    *) exit 40 ;;
+esac
 cd /data/tinkerglass/run/openipc/mode 2>/dev/null || exit 41
 set -- ready-ui-*
 test "$#" = 1 && test -f "$1" || exit 41
@@ -41,7 +44,7 @@ done
 exit 44
 """
 ERRORS = {
-    40: "Expected DJI Goggles N3 on 01.00.0900.",
+    40: "Expected DJI Goggles N3 on 01.00.0900 (29024) or 01.00.1500 (41539).",
     41: "No local mode control. Install a --bench or --bench-debug build first.",
     42: "The UI restarted during the command. Check status.",
     43: "Could not exchange the mode request.",

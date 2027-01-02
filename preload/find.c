@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* N3 01.00.0900. Find My Drone uses the original rolling recorder, ID 1.
+/* N3. Find My Drone uses the original rolling recorder, ID 1.
  * The media service keeps the clip and publishes its playback item. */
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -12,7 +12,7 @@
 #include "recorder.h"
 #include "session.h"
 
-enum { BG_RECORD = 1, SOURCE_CHECK_RETURN = 0x4bc };
+enum { BG_RECORD = 1 };
 typedef int (*record_fn)(void *);
 #define STOP_BG _ZN13RecordManager12stopBgRecordEv
 #define STOP_NAME "_ZN13RecordManager12stopBgRecordEv"
@@ -35,9 +35,17 @@ static uint64_t observed_viewer;
 static int observed_state;
 #endif
 
-void openipc_find_prepare(const tg_host *host)
+void openipc_find_prepare(const tg_host *host, enum n3_build build)
 {
     if (atomic_load(&available)) return;
+    /* Only this return site in bgRecTask is the periodic source check.
+     * Other stops, including the other build's offset, belong to DJI. */
+    uintptr_t source_check;
+    switch (build) {
+    case N3_0900: source_check = 0x4bc; break;
+    case N3_1500: source_check = 0x4dc; break;
+    default: return;
+    }
     bg.host = host;
     bg.instance = tg_sym("_ZN13RecordManager9mInstanceE");
     bg.state = tg_sym("_ZN13RecordManager18getRecordStateByIDE21media_rec_record_id_e");
@@ -48,7 +56,7 @@ void openipc_find_prepare(const tg_host *host)
         TG_LOG(host, TG_WARN, "OpenIPC Find My Drone unavailable");
         return;
     }
-    bg.source_check = (uintptr_t)task + SOURCE_CHECK_RETURN;
+    bg.source_check = (uintptr_t)task + source_check;
     atomic_store(&available, true);
 }
 

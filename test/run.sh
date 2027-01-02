@@ -29,6 +29,9 @@ for source in test/*.c; do
     fi
     "${CC:-cc}" "${flags[@]}" "$source" "$@" -o "$out/$name/check"
     (cd "$out/$name" && ./check >/dev/null)
+    if [[ "$name" = find_native ]]; then
+        (cd "$out/$name" && ./check 0900 >/dev/null)
+    fi
     echo "ok  $name"
 done
 

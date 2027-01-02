@@ -85,11 +85,18 @@ static void continuous(void)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    bool legacy = argc == 2 && !strcmp(argv[1], "0900");
+    assert(argc == 1 || legacy);
+    uintptr_t expected = (uintptr_t)object + (legacy ? 0x4bc : 0x4dc);
+    uintptr_t other = (uintptr_t)object + (legacy ? 0x4dc : 0x4bc);
     state = REC_RUNNING;
     assert(STOP_BG(current) == 0 && ends == 1);
-    openipc_find_prepare(NULL);
+    openipc_find_prepare(NULL, N3_UNKNOWN);
+    assert(!atomic_load(&available));
+    openipc_find_prepare(NULL, legacy ? N3_0900 : N3_1500);
+    assert(bg.source_check == expected);
     visible = false;
     frames(12);
     assert(!starts); /* cannot start without confirmed pictures */
@@ -98,7 +105,7 @@ int main(void)
     assert(starts == 1 && openipc_find_owned());
     assert(!request_stop(current, bg.source_check) && ends == 1);
     continuous();
-    assert(!STOP_BG(current) && ends == 2 && !openipc_find_owned());
+    assert(!request_stop(current, other) && ends == 2 && !openipc_find_owned());
     frames(12);
     assert(starts == 1); /* explicit stop survives ongoing frames */
     now += 1000;

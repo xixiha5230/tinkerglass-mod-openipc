@@ -37,7 +37,7 @@ def verify(path: Path, debug: bool = False, bench: bool = False) -> None:
         suffix = "bench-debug" if bench and debug else "bench" if bench else "debug"
         manifest["version"] += ("." if "+" in manifest["version"] else "+") + suffix
     assert manifest["id"] == "openipc" and manifest["schema"] == 3
-    assert manifest["platforms"] == {"zv300": "1.0.900"}
+    assert manifest["platforms"] == {"zv300": "1.0.900 || 1.0.1500"}
     assert manifest["maturity"] == "alpha" and not manifest["default"]
     assert set(manifest["data"]) == {"ground_key"}
     slot = manifest["data"]["ground_key"]
@@ -84,6 +84,12 @@ def verify(path: Path, debug: bool = False, bench: bool = False) -> None:
             else:
                 assert data.startswith(b"\x7fELF")
                 assert (b"/mode/request-" in data) == (bench and name.endswith("openipc.so")), name
+                for prop in (b"ro.product.device", b"dji.prop.external_version", b"ro.build.version.incremental"):
+                    assert prop in data, (name, prop)
+                if name.endswith("/bin/viewer"):
+                    for path in (b"/vendor/tg_openipc_viewer", b"/data/tinkerglass/current",
+                                 b"/vendor/tinkerglass/current", b"mods/openipc/bin/viewer"):
+                        assert path in data, (name, path)
                 # Only the standalone viewer supplies the local MDC provider.
                 # The menu shares a process with DJI's own media clients.
                 assert (b"mdc_service_start\0" in data) == name.endswith("/bin/viewer"), name

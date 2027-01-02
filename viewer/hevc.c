@@ -4,6 +4,7 @@
  * output. No rendered menus or scanout buffers enter the latter.
  * The Tinkerglass UI owns its graphics plane throughout the session. */
 #include "n3_live_au.h"
+#include "n3_firmware.h"
 #include "omx_graph.h"
 #include "display_guard.h"
 #include "video_link.h"
@@ -233,16 +234,12 @@ int n3_play_stream(int fd, int menu, bool (*notify)(bool))
     c.input = &input;
     c.menu = menu;
     c.view.notify = notify;
-    char fw[PROP_VALUE_MAX];
-    if (!__system_property_get("dji.prop.external_version", fw) ||
-        (strcmp(fw, "01.00.09.00") && strcmp(fw, "01.00.0900"))) return 64;
+    if (!n3_device_build()) return 64;
     alarm(12); /* Bound setup even if a vendor call blocks. */
     signal(SIGINT, stopped);
     signal(SIGTERM, stopped);
     setvbuf(stdout, NULL, _IONBF, 0);
-    char model[PROP_VALUE_MAX];
-    if (__system_property_get("ro.product.device", model) <= 0 || strcmp(model, "e3t_zv300") ||
-        !unchanged(&c)) return 2;
+    if (!unchanged(&c)) return 2;
     int rc = nir_live_prime(&input, fd, data, sizeof data, &cancel, 6500, 5000);
     if (rc || !unchanged(&c)) return 2;
     input.end_ms = INT64_MAX;

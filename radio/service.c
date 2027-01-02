@@ -24,6 +24,8 @@
 #include "tg_view.h"
 #include "display_guard.h"
 #include "tg_contract.h"
+#include "n3_firmware.h"
+#include "receiver_assets.h"
 #include "report.h"
 
 static const struct { const char *name; size_t size; const char *hash; } images[] = {
@@ -245,8 +247,7 @@ static int worker(void)
 static bool ready(unsigned ui)
 {
     struct owners p;
-    return property("ro.product.device", "e3t_zv300") &&
-           property("ro.build.version.incremental", "29024") &&
+    return n3_device_build() &&
            property("dji.sdrs_agent_service", "1") && property("init.svc.dji_sdrs_agent", "running") &&
            !faccessat(AT_FDCWD, TG_PATH_RUN "/session", R_OK, 0) &&
            pread(session, &chosen, sizeof chosen, 0) == sizeof chosen &&
@@ -273,12 +274,7 @@ int openipc_internal_receiver(unsigned ui, pid_t viewer, int pipe_out, unsigned 
     rx_bandwidth = width;
     prepare();
     if (prctl(PR_SET_PDEATHSIG, SIGTERM, 0, 0, 0) || getppid() != viewer) return 64;
-    /* The N3 uses the SDK's flat layout. TG_CURRENT_DIR is a compatibility
-     * value for other platforms and may point at the vendor tree. */
-    int dir = open(TG_FLAT_CURRENT, O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
-    if (dir < 0) return 65;
-    int images_dir = openat(dir, "mods/openipc/assets", O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
-    close(dir);
+    int images_dir = open_receiver_assets("/proc/self/exe");
     run_dir = open(".", O_RDONLY | O_CLOEXEC | O_DIRECTORY);
     session = session_open(OPENIPC_VIEW_CTL, 0);
     if (images_dir < 0 || run_dir < 0 || session < 0 || fchdir(images_dir) || !assets() ||

@@ -57,7 +57,10 @@ manifest["version"] += ("." if "+" in manifest["version"] else "+") + mode
 PY
 fi
 (cd "$mod" && bash test/run.sh)
-"${tg[@]}" dev check --dir="$mod" --firmware=01.00.0900 --strict
+firmwares=(01.00.0900 01.00.1500)
+for firmware in "${firmwares[@]}"; do
+    "${tg[@]}" dev check --dir="$mod" --firmware="$firmware" --strict
+done
 "$python" radio/firmware.py
 echo 'Building FFmpeg and libsodium (build/media.log)'
 bash scripts/media.sh >build/media.log 2>&1 || { tail -40 build/media.log >&2; exit 1; }
@@ -90,7 +93,9 @@ archive=tinkerglass-mod-zv300.zip
 (cd "$mod" && "${tg[@]}" dev pack --dir=. --platform=zv300 --assets="$assets")
 # The SDK has a shared output path. Publish only the bytes we verified.
 cp "$sdk/out/$archive" "$work/$archive"
-"${tg[@]}" dev check --firmware=01.00.0900 --release="$work/$archive" --strict
+for firmware in "${firmwares[@]}"; do
+    "${tg[@]}" dev check --firmware="$firmware" --release="$work/$archive" --strict
+done
 "$python" test/package.py "$work/$archive" "--$mode"
 (cd "$work" && shasum -a 256 "$archive" >SHA256SUMS)
 mkdir -p "$out"

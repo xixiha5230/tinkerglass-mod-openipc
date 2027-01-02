@@ -8,7 +8,7 @@
 
 Select OpenIPC in the stock aircraft list. The N3 receives WFB-ng through its own antennas and decodes 1080p HEVC in hardware. You can watch without an external Wi-Fi adapter or a computer.
 
-**[简体中文](README.zh-CN.md)** · **[Download v0.4.25](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.25)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
+**[简体中文](README.zh-CN.md)** · **[Download v0.4.26](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/tag/v0.4.26)** · [Setup](#first-picture) · [Tuning](#receiver-settings)
 
 </div>
 
@@ -59,13 +59,13 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 ## First picture
 
-- **Goggles** — DJI Goggles N3 (`zv300`), firmware **`01.00.0900`**, build `29024`. This is the only target for this release.
+- **Goggles** — DJI Goggles N3 (`zv300`). The v0.4.26 ZIP supports **`01.00.0900`** (build `29024`) and **`01.00.1500`** (build `41539`).
 - **Client** — use a [Tinkerglass](https://github.com/tinkerglass-org/tinkerglass) build that lists **Goggles N3**. A client that lists only Goggles 3 cannot install this mod.
 - **Camera** — an OpenIPC transmitter using the [profile below](#receiver-settings) and its matching **64-byte pairing file** (`gs.key`). The ZIP contains no pairing files.
 
 ### Install and pair
 
-1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.25/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.25/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
+1. **Get the mod.** Download [tinkerglass-mod-zv300.zip](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.26/tinkerglass-mod-zv300.zip) and [SHA256SUMS](https://github.com/xixiha5230/tinkerglass-mod-openipc/releases/download/v0.4.26/SHA256SUMS). [Verify the checksum and build provenance](CONTRIBUTING.md#verify-a-release). Leave the ZIP intact.
 
 2. **Install in Tinkerglass.** Connect the N3 over USB. Open **Mods → Add or remove mods → Add Mod from ZIP file**. If the ZIP option is hidden, enable **More → Developer mode → Show and install untrusted mods** for this session. Select the ZIP, choose **Review**, keep any other mods you want, then **Install**. Wait for **Mods are running**.
 
@@ -86,7 +86,7 @@ Push the [5D button](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_
 
 ## Receiver settings
 
-Start with **20 MHz**. At this width, v0.4.25 combines all four N3 receive paths on the same channel. **Transmission → Pilot** and **Tinkerglass → OpenIPC** share the same receiver settings. Changing them leaves the transmitter untouched.
+Start with **20 MHz**. At this width, OpenIPC combines all four N3 receive paths on the same channel. **Transmission → Pilot** and **Tinkerglass → OpenIPC** share the same receiver settings. Changing them leaves the transmitter untouched.
 
 On the goggles, open **tinkerglass → Mods → OpenIPC** to set **Band**, **Frequency** and **Bandwidth**. The stock DJI transmission menu keeps its Chinese labels.
 
@@ -141,6 +141,8 @@ After a brief reconnection, the player may show a duration longer than the lates
 </details>
 
 ## What has been tested
+
+**A v0.4.26 pre-release build** ran on N3 firmware **01.00.1500** (41539) with Tinkerglass `7a625d7`, CH161, 20 MHz and 1080p60 HEVC. We verified live video, a return to DJI and reception after switching back. After a clean stop, the 10 Find My Drone segments contained 1,743 frames over 29.05 seconds, all at 1080p60. The stock encoder returned to its original 50 fps setting. For **01.00.0900** (29024), this release was checked with host tests and installation previews only.
 
 **v0.4.25 pre-release builds** ran on a stationary N3 with firmware **01.00.0900**, CH161, 20 MHz and 1080p60 HEVC. We verified activity on all four receive paths and ran a five-minute live video check with timing probes disabled. The viewer uses the panel refresh timing to shorten decoder waits. Two pictures can reach the same refresh, so some pictures may never appear on the panel. Reception range and flight performance remain untested.
 

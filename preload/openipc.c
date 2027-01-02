@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* N3 01.00.0900. The EW menu operations used by Select
+/* N3. The EW menu operations used by Select
  * Aircraft. Binding is left to the host. No firmware table is rewritten. */
 #define _GNU_SOURCE
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/system_properties.h>
+#include "n3_firmware.h"
 #include "tg.h"
 #include "tg_sym.h"
 #include "diagnostics.h"
@@ -56,12 +56,8 @@ API void tg_mod_changed(int what)
 
 API int tg_mod_init(const tg_host *h)
 {
-    char value[PROP_VALUE_MAX];
     if (!h || !h->cfg_get_many || !h->service_get || !h->log) return -1;
-    if (!__system_property_get("ro.product.device", value) || strcmp(value, "e3t_zv300"))
-        return 0;
-    if (!__system_property_get("dji.prop.external_version", value) ||
-        (strcmp(value, "01.00.09.00") && strcmp(value, "01.00.0900"))) return 0;
+    if (!n3_device_build()) return 0;
     host = h;
     display = h->service_get(TG_SERVICE_DISPLAY, 2);
     if (!display || !display->ui_post) {

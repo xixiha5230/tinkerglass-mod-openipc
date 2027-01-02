@@ -3,15 +3,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { readBundle } from "../build/deps/tinkerglass/host/core/src/bundle.ts";
-import { firmwareInfo } from "../build/deps/tinkerglass/host/core/src/contract.ts";
-import { makeFlatPlan, parseFlatIndex } from "../build/deps/tinkerglass/host/core/src/flat.ts";
+import { device, firmwareInfo } from "../build/deps/tinkerglass/host/core/src/contract.ts";
 import { readLocalModRelease } from "../build/deps/tinkerglass/host/core/src/mod/compose.ts";
 import { readInstalledLocalMod, readInstalledModsFrom } from "../build/deps/tinkerglass/host/core/src/mod/installed.ts";
-import { configText, needsReload, parseConfig, settingShown } from "../build/deps/tinkerglass/host/core/src/mod/manifest.ts";
+import { configText, needsReload, parseConfig, settingShown, supportsFirmware } from "../build/deps/tinkerglass/host/core/src/mod/manifest.ts";
 import { planMarketplace } from "../build/deps/tinkerglass/host/core/src/mod/plan.ts";
 
-const [bundle, zip, previous] = process.argv.slice(2);
-const firmware = "01.00.0900", platform = "zv300";
+const [bundle, zip, previous, firmware = "01.00.0900"] = process.argv.slice(2);
+const platform = "zv300";
+const info = firmwareInfo(firmware, platform);
+assert.equal(info.status, "supported");
 const core = await readBundle(readFileSync(bundle), "local");
 assert.equal(core.meta.platform, platform);
 assert(core.meta.mods.every(m => m.manifest.id.startsWith("core.")));
@@ -21,11 +22,30 @@ async function preview(state, selected, remove = []) {
   const plan = await planMarketplace(core, state?.installed ?? null, [], remove, firmware,
     offline, offline, selected, state?.load, platform);
   assert.deepEqual(plan.plan.warnings, []);
-  const flat = await makeFlatPlan(plan.plan, firmwareInfo(firmware, platform));
-  const files = new Map(flat.files.map(f => [f.dest, f.data]));
-  assert.equal(files.size, flat.files.length);
+  const model = plan.plan;
+  const flat = info.installLayout === "vendor_flat";
+  let files, root, status;
+  if (flat) {
+    const { makeFlatPlan, parseFlatIndex } = await import("../build/deps/tinkerglass/host/core/src/flat.ts");
+    const layout = await makeFlatPlan(model, info);
+    files = new Map(layout.files.map(f => [f.dest, f.data]));
+    assert.equal(files.size, layout.files.length);
+    root = layout.dir;
+    const index = parseFlatIndex(new TextDecoder().decode(files.get(root + "/flat.index")));
+    assert(index);
+    status = { installed: true, version: index.version, mods: index.mods, dir: root };
+  } else {
+    root = device.paths.vendor_root + "/" + model.dir;
+    files = new Map(model.files.map(f => [root + "/" + f.path, f.data]));
+    assert.equal(files.size, model.files.length);
+    files.set(root + "/index", new TextEncoder().encode(model.index));
+    const mods = model.mods.map(({ manifest: m }) => ({
+      id: m.id, version: m.version, kind: m.id.startsWith("core.") ? "core" : "mod",
+    }));
+    status = { installed: true, version: model.version, mods, dir: model.dir };
+  }
   for (const path of files.keys()) {
-    assert(path.startsWith("/vendor/") || path.startsWith(flat.dir + "/"));
+    assert(path.startsWith(root + "/") || (flat && path.startsWith("/vendor/")));
     assert(!path.endsWith(".key") && !path.endsWith("/gs.import"));
   }
 
@@ -34,15 +54,14 @@ async function preview(state, selected, remove = []) {
     assert(data && data.length <= limit, path);
     return new TextDecoder("utf-8", { fatal: true }).decode(data);
   };
-  const index = parseFlatIndex(await read(flat.dir + "/flat.index", 512 * 1024));
-  assert(index);
-  const status = { installed: true, version: index.version, mods: index.mods, dir: flat.dir };
   const installed = await readInstalledModsFrom(async () => status, read);
-  assert(installed?.flat);
+  assert.equal(installed?.dir, status.dir);
+  assert.equal(!!installed.flat, flat);
   const load = mod => readInstalledLocalMod(installed, mod, async path => files.get(path) ?? null);
   const mod = installed.mods.find(m => m.id === "openipc");
-  assert.equal(files.has("/vendor/tg_openipc.so"), !!mod);
-  assert.equal(files.has("/vendor/tg_openipc_viewer"), !!mod);
+  assert.equal(files.has(flat ? "/vendor/tg_openipc.so" : root + "/mods/openipc/openipc.so"), !!mod);
+  assert.equal(files.has(flat ? "/vendor/tg_openipc_viewer" : root + "/mods/openipc/bin/viewer"), !!mod);
+  assert.equal(files.has(root + "/mods/openipc/assets/ap.bin"), !!mod);
   return { installed, load, release: mod && await load(mod), changes: plan.changes.map(c => c.action) };
 }
 
@@ -53,6 +72,9 @@ assert.equal(first.release.sha256, release.sha256);
 // The desktop form reads the installed schema. Existing settings files
 // lack record_osd, and changing it must leave both bands intact.
 const { manifest } = first.release.mod.meta;
+assert(supportsFirmware(manifest, platform, firmware));
+assert(!supportsFirmware(manifest, platform, "01.00.1000"));
+assert(!supportsFirmware(manifest, "zv200", firmware));
 const legacy = parseConfig(manifest, "freq_100=CH104 5520MHz\nfreq_149=CH161 5805MHz\nwidth=20 MHz\n");
 assert.equal(legacy.record_osd, true);
 assert.equal(needsReload(manifest, ["record_osd"]), false);
@@ -72,4 +94,4 @@ assert.equal(after.release.sha256, release.sha256);
 const removed = await preview(after, [], ["openipc"]);
 assert.deepEqual(removed.changes, ["remove"]);
 assert(!removed.release);
-console.log("N3 install, readback, " + after.changes[0] + " and removal previews passed with " + core.meta.version);
+console.log("N3 " + firmware + " install, readback, " + after.changes[0] + " and removal previews passed with " + core.meta.version);

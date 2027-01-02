@@ -2,6 +2,12 @@
 
 Start at [mod.json](../mod.json). A release contains one UI library (`openipc.so`), one hidden executable (`bin/viewer`), five generated radio assets, an aircraft icon and two license files. Tinkerglass manages their installation and removal. The hidden executable is the worker launched after a confirmed selection. There is no independent startup entry.
 
+## Firmware and installation layout
+
+[The device check](../include/n3_firmware.h) matches the N3 model, DJI firmware and incremental build together. It runs before installing the menu entry, starting the receiver and opening the decoder. The accepted pairs are 01.00.0900 (29024) and 01.00.1500 (41539).
+
+Tinkerglass can use either installation layout on 01.00.0900. [The receiver](../radio/receiver_assets.h) matches the running viewer's device and inode to the flat executable or to the viewer in the active versioned tree. It opens the asset directory relative to that installation and verifies all five radio images before using them. A missing or mismatched tree stops startup, even when another installation still has assets on disk.
+
 ## Follow a selection
 
 1. [openipc.c](../preload/openipc.c) extends the stock aircraft list through Tinkerglass symbol interposition. It delegates stock items to the next provider. [tile.c](../preload/tile.c) creates the additional item using a 200 × 120 RGBA bitmap. The mod checks the menu ABI before enabling the entry.
@@ -106,7 +112,7 @@ On N3 01.00.0900, `dji_media_server` owns the media data channel (MDC) service. 
 
 The two DJI recorders share one encoder and one input. The Tinkerglass `record_osd` switch selects the composited panel (default) or the clean camera feed. The latter requires the viewer's media channel. [recorder.c](../preload/recorder.c) waits for advancing VIDEO0 frames, changes the running service only when both IDs are idle and verifies the selected input before recording. A pending tap or a background start also holds the current input. The observer restores the original source on exit without writing the saved DJI preference. A manual Quick Bar request (ID 0) also requires a writable microSD target. The DJI media service writes the file and publishes it to the album.
 
-[find.c](../preload/find.c) starts DJI's separate Find My Drone recorder (ID 1) after two seconds of confirmed video. **This can replace the previous rescue clip.** The observer qualifies only the same viewer and recorder instance. The background task's periodic source check uses this evidence only for a recording started by OpenIPC. Explicit stops, recordings started by DJI and flight state remain under DJI's control.
+[find.c](../preload/find.c) starts DJI's separate Find My Drone recorder (ID 1) after two seconds of confirmed video. **This can replace the previous rescue clip.** The observer qualifies only the same viewer and recorder instance. The return site of the periodic source check in `bgRecTask` is build-specific. It is `+0x4bc` on 29024 and `+0x4dc` on 41539. Only the matching site can retain a live recording that OpenIPC started. Explicit stops, recordings started by DJI and flight state remain under DJI's control.
 
 Both modes use the viewer's VIDEO0 timestamps. A menu redraw cannot extend reception or stop a clip. A 400 ms gap or a source change resets the two-second start window. An active background recorder follows the viewer's 750 ms signal-loss boundary. On confirmed loss the observer closes the clip through DJI. A brief reconnection has to pass the full start check again. The stock Safety menu decides when the clip is available. DJI determines the rolling duration, file location and playback path.
 
